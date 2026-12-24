@@ -1,19 +1,33 @@
-﻿# Lyra
+# Lyra · 天琴座
 
-Lyra is a lightweight desktop customization workspace inspired by the Lyra constellation. It focuses on a calm, low-overhead dock experience with visual effects, app grouping, and a live preview.
+Lyra 是一款 Windows 桌面 Dock。它浮在主屏工作区下沿，保留 Windows 任务栏和原有快捷方式。
 
-## Run locally
+## 使用
 
-```bash
-npm install
-npm start
+解压完整的 Windows 压缩包，双击 `Lyra.exe`。程序使用 [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)（Windows x64）。请把同目录的 DLL 和 JSON 文件与主程序放在一起。
+
+1. 点击「开始美化」显示 Dock，打开「外观」。可以选择亚克力、液态玻璃、无背景或石墨黑，也可以调节图标大小、悬停放大和底部间距。
+2. 点击 Dock 上的 ＋ 或「应用与文件夹」里的「添加应用」。也可以把一个或多个 `.exe`、`.lnk`、`.appref-ms` 文件从资源管理器拖入。请选择可信的应用或快捷方式。
+3. 将一个应用拖到另一个应用中央可以合并成文件夹，拖到图标两侧可以排序。应用也可以拖进已有文件夹。文件夹支持一层分组。
+4. 点击 Dock 文件夹可展开图标网格，再点击想启动的应用。点击弹窗外或按 Esc 收起。项目过多时，使用 Dock 两边的箭头或鼠标滚轮翻页。
+5. 右键图标可以重命名、移除或解散文件夹。在「应用与文件夹」中进入文件夹后，右键成员并选择「移回 Dock」。这些操作只改 Lyra 的布局，解散文件夹会保留其中的应用。
+
+关闭设置窗口后 Dock 可继续使用。单击系统托盘的 L 图标重新打开设置，右键可显示、隐藏 Dock 或退出 Lyra。再次运行程序会唤起现有窗口。
+
+## 效果与资源
+
+- Windows 11 22H2 及以上版本优先使用 DWM 桌面亚克力。透明效果受系统设置、节能模式及显卡支持影响。系统不支持该接口时使用半透明底色。
+- 液态玻璃通过半透明材质、边缘渐变和指针高光模拟玻璃光泽，不采集屏幕，也不对背景图像做实时折射。
+- 首页光带使用缓存的矢量图层，窗口失焦、最小化或进入设置页时停止动画。Dock 只在图标移动期间订阅帧事件。图标异步读取并按路径缓存。
+- 「减少动态效果」会关闭光带流动和图标缩放。Lyra 同时遵循 Windows 动画设置。
+- 设置、分组和本地路径写在 `%LOCALAPPDATA%\Lyra\dock.json`，不需要账号。退出 Lyra 后可备份此文件。程序不会自动修改任务栏或配置开机启动。
+
+## 从源码打包
+
+在 Windows 上安装 .NET 10 SDK，进入仓库目录后执行
+
+```powershell
+dotnet publish .\Lyra.csproj -c Release --self-contained false
 ```
 
-For a quick browser preview without Electron, use `npm run preview` and open the local URL.
-
-## Highlights
-
-- Acrylic, liquid glass, graphite, and no-background dock treatments
-- Lightweight live preview with CSS-only ambient motion
-- Add apps to the dock and group them into folders
-- Reduced motion support and a visible performance profile
+输出目录为 `dist\`。项目使用 WPF、Windows Forms 托盘和 Windows Shell 接口。多尺寸应用图标已包含在 `Assets\Lyra.ico` 中，需要重新绘制时可运行 `tools\New-Icon.ps1`。

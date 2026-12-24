@@ -1,0 +1,38 @@
+<Window x:Class="Lyra.DockWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Lyra Dock" Style="{StaticResource LyraWindow}" ShowInTaskbar="False"
+        AllowsTransparency="True" WindowStyle="None" ResizeMode="NoResize" Topmost="True"
+        Background="Transparent" ShowActivated="False" WindowStartupLocation="Manual"
+        AllowDrop="True" DragOver="DragFiles" Drop="DropFiles" MouseWheel="Wheel">
+  <Grid>
+    <Border x:Name="Shell" VerticalAlignment="Bottom" BorderThickness="1" CornerRadius="13">
+      <Grid x:Name="Glass">
+        <Border CornerRadius="12">
+          <Border.Background>
+            <LinearGradientBrush StartPoint=".45,0" EndPoint=".55,1">
+              <GradientStop Color="#86F9FFF9" Offset="0"/>
+              <GradientStop Color="#34E2FFF6" Offset=".09"/>
+              <GradientStop Color="#10C6E4E3" Offset=".38"/>
+              <GradientStop Color="#0B152C2A" Offset=".56"/>
+              <GradientStop Color="#1DF9FFFE" Offset=".88"/>
+              <GradientStop Color="#5CE7FFF6" Offset="1"/>
+            </LinearGradientBrush>
+          </Border.Background>
+        </Border>
+        <Border x:Name="Light" CornerRadius="12"/>
+        <Border BorderThickness="1.5,1,1.5,1" CornerRadius="12">
+          <Border.BorderBrush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+              <GradientStop Color="#DCFFFFFF" Offset="0"/><GradientStop Color="#24FFFFFF" Offset=".25"/>
+              <GradientStop Color="#AAEBFFF8" Offset=".7"/><GradientStop Color="#25FFFFFF" Offset=".85"/>
+              <GradientStop Color="#BAA5FCE5" Offset="1"/>
+            </LinearGradientBrush>
+          </Border.BorderBrush>
+        </Border>
+      </Grid>
+    </Border>
+    <StackPanel Orientation="Horizontal" x:Name="Items" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                MouseMove="TrackPointer" MouseLeave="LeaveIcons" Background="#01000000"/>
+  </Grid>
+</Window>
