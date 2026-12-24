@@ -1,4 +1,4 @@
-﻿const { app, BrowserWindow } = require('electron');
+﻿const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const path = require('path');
 
 const createWindow = () => {
@@ -11,7 +11,8 @@ const createWindow = () => {
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      preload: path.join(__dirname, 'preload.js')
     }
   });
 
@@ -19,6 +20,16 @@ const createWindow = () => {
 };
 
 app.whenReady().then(() => {
+  ipcMain.handle('lyra:pick-app', async () => {
+    const result = await dialog.showOpenDialog({
+      title: '选择要放入 Lyra Dock 的应用',
+      properties: ['openFile'],
+      filters: process.platform === 'win32' ? [{ name: '应用程序', extensions: ['exe', 'lnk'] }] : undefined
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    const selectedPath = result.filePaths[0];
+    return { name: path.basename(selectedPath, path.extname(selectedPath)), path: selectedPath };
+  });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
