@@ -1,0 +1,56 @@
+using System.Text.Json;
+
+namespace Lyra;
+
+internal sealed class Placement
+{
+    public int? X { get; set; }
+    public int? Y { get; set; }
+    public double Scale { get; set; } = 1;
+}
+
+internal sealed class AppGroup
+{
+    public string Name { get; set; } = "新建文件夹";
+    public List<string> Items { get; set; } = [];
+}
+
+internal sealed class Preferences
+{
+    private static readonly string FileName = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lyra", "widgets.json");
+
+    public Placement Record { get; set; } = new();
+    public Placement Shelf { get; set; } = new();
+    public List<AppGroup> Folders { get; set; } =
+    [
+        new() { Name = "常用应用", Items = [Launcher.Edge, Launcher.Explorer] }
+    ];
+
+    public static Preferences Load()
+    {
+        try
+        {
+            if (File.Exists(FileName) && JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FileName)) is { } saved &&
+                saved.Record != null && saved.Shelf != null && saved.Folders != null &&
+                saved.Folders.All(g => g?.Name != null && g.Items != null && g.Items.All(i => !string.IsNullOrWhiteSpace(i))))
+                return saved;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
+        return new();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FileName)!);
+            File.WriteAllText(FileName + ".tmp", JsonSerializer.Serialize(this));
+            File.Move(FileName + ".tmp", FileName, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            App.Notify("未能保存桌面布局，请检查本地应用数据目录的写入权限。");
+        }
+    }
+}

@@ -1,7 +1,8 @@
 bin/
 obj/
-dist/
+dist*/
 artifacts/
 .vs/
 *.user
 *.log
+*.suo

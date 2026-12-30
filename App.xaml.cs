@@ -1,98 +1,114 @@
-using System.Threading;
-using Forms = System.Windows.Forms;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
+using PixelPoint = System.Drawing.Point;
+
 namespace Lyra;
 
 public partial class App : Application
 {
-    private readonly Mutex _instance = new(false, @"Local\Lyra.Desktop.Singleton");
-    private readonly EventWaitHandle _wake = new(false, EventResetMode.AutoReset, @"Local\Lyra.Desktop.Wake");
-    private RegisteredWaitHandle? _listener;
-    private Forms.NotifyIcon? _tray;
-    private DockWindow? _dock;
-    private Studio? _studio;
-    private bool _owned;
-    private bool _closing;
-    internal DockModel Model { get; private set; } = null!;
-    internal static App Host => (App)Current;
-    internal bool Exiting => _closing;
+    internal static Preferences State { get; private set; } = new();
+    private readonly Mutex _instance = new(false, @"Local\Lyra.M.Widgets");
+    private Tray? _tray;
+    private NowPlaying? _media;
+    private GlassWindow? _player, _shelf;
+    private Library? _library;
+    private bool _quitting, _ownsInstance;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        try { _owned = _instance.WaitOne(0); }
-        catch (AbandonedMutexException) { _owned = true; }
-        if (!_owned)
+        try { _ownsInstance = _instance.WaitOne(0); }
+        catch (AbandonedMutexException) { _ownsInstance = true; }
+        if (!_ownsInstance) { Shutdown(); return; }
+
+        State = Preferences.Load();
+        var area = Forms.Screen.PrimaryScreen!.WorkingArea;
+        double dpi = GetDpiForSystem() / 96d;
+        int Px(double dips) => (int)Math.Round(dips * dpi);
+        if (State.Record.X == null && State.Shelf.X == null)
         {
-            _wake.Set();
-            Shutdown();
-            return;
+            double fit = area.Height >= Px(600) ? 1 : area.Height >= Px(490) ? .85 : .70;
+            State.Record.Scale = State.Shelf.Scale = fit;
         }
-        Model = new DockModel();
-        _listener = ThreadPool.RegisterWaitForSingleObject(_wake,
-            (_, _) => Dispatcher.InvokeAsync(() => ShowStudio()), null, Timeout.Infinite, false);
-        _dock = new DockWindow(Model);
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("打开 Lyra", null, (_, _) => ShowStudio());
-        var toggle = menu.Items.Add("显示 Dock", null, (_, _) => Model.SetVisible(!Model.State.Enabled));
-        menu.Opening += (_, _) => toggle.Text = Model.State.Enabled ? "隐藏 Dock" : "显示 Dock";
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("退出 Lyra", null, (_, _) => Quit());
-        using var stream = GetResourceStream(new Uri("Assets/Lyra.ico", UriKind.Relative))!.Stream;
-        _tray = new Forms.NotifyIcon {
-            Text = "Lyra · 天琴座", Icon = new System.Drawing.Icon(stream, 32, 32),
-            ContextMenuStrip = menu, Visible = true
-        };
-        _tray.MouseClick += (_, ev) => { if (ev.Button == Forms.MouseButtons.Left) ShowStudio(); };
-        ShowStudio(home: true);
-        _dock.Sync(Change.Visibility);
+        var turntable = new Turntable();
+        _library = new();
+        _player = new GlassWindow(300, 300, turntable, State.Record);
+        _shelf = new GlassWindow(Library.PanelWidth, Library.PanelHeight, _library, State.Shelf);
+        MainWindow = _player;
+        _player.Moving += _library.CloseFolder;
+        _shelf.Moving += _library.CloseFolder;
+        _player.Closed += (_, _) => RequestQuit();
+        _shelf.Closed += (_, _) => RequestQuit();
+
+        double size = State.Record.Scale;
+        int y = area.Top + Math.Clamp((area.Height - Px(560 * size)) / 2, 0, Px(82));
+        int center = area.Right - Px(44 + Library.PanelWidth * size / 2);
+        _player.ShowWidget(new PixelPoint(center - Px(150 * size), y));
+        _shelf.ShowWidget(new PixelPoint(center - Px(Library.PanelWidth * size / 2), y + Px(322 * size)));
+
+        _tray = new(_player, _shelf, Quit);
+        _media = new(track => Dispatcher.InvokeAsync(() => turntable.ShowTrack(track)));
+        _media.Start();
+        SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+        SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
     }
 
-    internal void ShowStudio(bool home = false, Entry? folder = null, bool apps = false)
+    internal static void Notify(string text) => (Current as App)?._tray?.Notify(text);
+
+    private void OnDisplayChanged(object? sender, EventArgs e) => RefreshDesktop(true);
+    private void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
-        if (_closing) return;
-        if (_studio is null)
-        {
-            _studio = new Studio(Model);
-            MainWindow = _studio;
-            _studio.Closed += (_, _) => _studio = null;
-            if (!home) _studio.Edit();
-            _studio.Show();
-        }
-        if (apps || folder != null) _studio.Organize(folder);
-        if (_studio.WindowState == WindowState.Minimized) _studio.WindowState = WindowState.Normal;
-        _studio.Activate();
+        if (e.Category is UserPreferenceCategory.Desktop or UserPreferenceCategory.General or UserPreferenceCategory.Color)
+            RefreshDesktop(false);
     }
 
-    internal void Quit()
+    private async void RefreshDesktop(bool reposition)
     {
-        _closing = true;
+        await Task.Run(Wallpaper.Invalidate).ConfigureAwait(false);
+        if (Dispatcher.HasShutdownStarted) return;
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (_quitting) return;
+            if (reposition)
+            {
+                _library?.CloseFolder();
+                _player?.Constrain();
+                _shelf?.Constrain();
+            }
+            _player?.RefreshGlass(true);
+            _shelf?.RefreshGlass(true);
+            _library?.RefreshGlass();
+        });
+    }
+
+    private void RequestQuit()
+    {
+        if (!_quitting) Dispatcher.InvokeAsync(Quit);
+    }
+
+    private void Quit()
+    {
+        if (_quitting) return;
+        _quitting = true;
+        _library?.CloseFolder();
         Shutdown();
-    }
-
-    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
-    {
-        base.OnSessionEnding(e);
-        if (!e.Cancel) _closing = true;
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _closing = true;
-        _listener?.Unregister(null);
-        _wake.Dispose();
-        if (_owned)
+        _quitting = true;
+        if (_ownsInstance)
         {
-            Model?.Flush();
-            if (_tray is not null)
-            {
-                _tray.Visible = false;
-                _tray.Icon?.Dispose();
-                _tray.ContextMenuStrip?.Dispose();
-                _tray.Dispose();
-            }
+            SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+            SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
+            _media?.Dispose();
+            _tray?.Close();
             _instance.ReleaseMutex();
         }
         _instance.Dispose();
         base.OnExit(e);
     }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForSystem();
 }

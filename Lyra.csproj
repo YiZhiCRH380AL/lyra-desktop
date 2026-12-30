@@ -1,20 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <ApplicationIcon>Assets\Lyra.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.1.0</Version>
+    <Version>0.0.0-alpha.1</Version>
     <Product>Lyra</Product>
-    <Description>Lyra · 天琴座桌面 Dock</Description>
+    <Description>Lyra M · 天琴座桌面唱片机与应用夹</Description>
     <PublishDir>$(MSBuildProjectDirectory)\dist\</PublishDir>
     <DebugType Condition="'$(Configuration)'=='Release'">none</DebugType>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
   </PropertyGroup>
   <ItemGroup>
-    <Resource Include="Assets\Lyra.ico" />
+    <Resource Include="Assets\Dawn.png;Assets\Vinyl.png" />
   </ItemGroup>
 </Project>
