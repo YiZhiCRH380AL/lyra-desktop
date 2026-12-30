@@ -3,45 +3,104 @@ namespace Lyra;
 internal partial class Turntable : Canvas
 {
     private readonly Brush _standby;
-    private bool _playing;
-    private bool _spinning;
+    private bool _playing, _spinning, _hasCover;
 
     public Turntable()
     {
         InitializeComponent();
         _standby = Label.Fill;
-        IsVisibleChanged += (_, _) => UpdateMotion();
+        IsVisibleChanged += (_, _) => UpdateMotion(false);
+        Loaded += (_, _) => Unveil();
     }
 
     public void ShowTrack(Track song)
     {
-        if (song.Title != TitleLine.Text || song.Artist != ArtistLine.Text)
+        bool change = song.Title != TitleLine.Text || song.Artist != ArtistLine.Text;
+        if (change)
         {
-            Design.Fade(TitleLine);
-            Design.Fade(ArtistLine);
+            TitleLine.Text = song.Title;
+            ArtistLine.Text = song.Artist;
+            SetTop(TitleLine, string.IsNullOrWhiteSpace(song.Artist) ? 244 : 232);
+            Motion.Rise(TitleLine, 14, 55);
+            Motion.Rise(ArtistLine, 11, 125);
         }
-        TitleLine.Text = song.Title;
-        ArtistLine.Text = song.Artist;
-        SetTop(TitleLine, string.IsNullOrWhiteSpace(song.Artist) ? 244 : 232);
-        Label.Fill = song.Cover == null ? _standby : new ImageBrush(song.Cover) { Stretch = Stretch.UniformToFill };
-        Design.Fade(Label, 320);
+
+        // Playback status events often repeat the same artwork. Keep the
+        // label steady on pause and resume, but allow late artwork to arrive.
+        if (change || _hasCover != (song.Cover != null))
+        {
+            Previous.Fill = Label.Fill;
+            Label.Fill = song.Cover == null ? _standby : new ImageBrush(song.Cover) { Stretch = Stretch.UniformToFill };
+            _hasCover = song.Cover != null;
+            var oldSpin = new RotateTransform();
+            Previous.RenderTransform = oldSpin;
+            Motion.Move(oldSpin, RotateTransform.AngleProperty, 22, 360, 0, spring: false);
+            Motion.Fade(Previous, 0, 380, 1, finished: () => Previous.Fill = null);
+            var scale = new ScaleTransform();
+            var turn = new RotateTransform();
+            Label.RenderTransform = new TransformGroup { Children = { scale, turn } };
+            Motion.Move(scale, ScaleTransform.ScaleXProperty, 1, 660, .68, 40);
+            Motion.Move(scale, ScaleTransform.ScaleYProperty, 1, 660, .68, 40);
+            Motion.Move(turn, RotateTransform.AngleProperty, 0, 740, -32, 40);
+            Motion.Fade(Label, 1, 335, 0, 40);
+            Unveil();
+        }
         _playing = song.Playing;
-        UpdateMotion();
+        UpdateMotion(change);
     }
 
-    private void UpdateMotion()
+    private void Unveil()
     {
-        bool shouldSpin = _playing && IsVisible && SystemParameters.ClientAreaAnimation;
-        if (_spinning == shouldSpin) return;
-        _spinning = shouldSpin;
-        Design.Ease(Arm, RotateTransform.AngleProperty, shouldSpin ? 11 : -10, 640);
+        if (!Motion.Enabled) return;
+        Motion.Move(Reflection, TranslateTransform.XProperty, .98, 1000, -.92, 80, spring: false);
+        Motion.Fade(Sweep, 0, 1350, 1, 145);
+    }
+
+    private void UpdateMotion(bool changedTrack)
+    {
+        bool running = _playing && IsVisible;
+        if (!Motion.Enabled)
+        {
+            Spin.BeginAnimation(RotateTransform.AngleProperty, null);
+            Arm.BeginAnimation(RotateTransform.AngleProperty, null);
+            Arm.Angle = running ? 11 : -10;
+            _spinning = false;
+            return;
+        }
+        if (changedTrack && running && _spinning)
+        {
+            // Lift to the outer groove before setting down on the new record.
+            Motion.Move(Arm, RotateTransform.AngleProperty, -3, 235, spring: false, finished: () =>
+            {
+                if (_spinning) Motion.Move(Arm, RotateTransform.AngleProperty, 11, 700, delay: 60);
+            });
+        }
+        if (_spinning == running) return;
+        _spinning = running;
+        Motion.Move(Arm, RotateTransform.AngleProperty, running ? 11 : -10, 780, delay: running ? 115 : 0);
         double angle = Spin.Angle % 360;
         Spin.BeginAnimation(RotateTransform.AngleProperty, null);
         Spin.Angle = angle;
-        if (!shouldSpin) return;
-        var motion = new DoubleAnimation(angle, angle + 360, TimeSpan.FromSeconds(16))
-            { RepeatBehavior = RepeatBehavior.Forever };
-        Timeline.SetDesiredFrameRate(motion, 60);
-        Spin.BeginAnimation(RotateTransform.AngleProperty, motion);
+        const double speed = 360d / 13;
+        const double ramp = .84;
+        double coast = angle + speed * ramp / 2;
+        Spin.Angle = coast;
+        var ease = new DoubleAnimation(angle, coast, TimeSpan.FromSeconds(ramp))
+        {
+            FillBehavior = FillBehavior.Stop,
+            EasingFunction = new QuadraticEase { EasingMode = running ? EasingMode.EaseIn : EasingMode.EaseOut }
+        };
+        if (running)
+        {
+            ease.Completed += (_, _) =>
+            {
+                if (!_spinning || !IsVisible) return;
+                var spin = new DoubleAnimation(coast, coast + 360, TimeSpan.FromSeconds(13))
+                    { RepeatBehavior = RepeatBehavior.Forever };
+                Timeline.SetDesiredFrameRate(spin, 60);
+                Spin.BeginAnimation(RotateTransform.AngleProperty, spin);
+            };
+        }
+        Spin.BeginAnimation(RotateTransform.AngleProperty, ease);
     }
 }

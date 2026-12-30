@@ -7,11 +7,13 @@ namespace Lyra;
 // Read only the OS wallpaper. Desktop windows and their contents are never captured.
 internal sealed class Wallpaper
 {
-    private const int Step = 5;
-    private readonly int[] _pixels;
+    private const int Step = 2;
+    private int[] _pixels;
     private readonly int _width;
     private readonly int _height;
-    private readonly Bounds _bounds;
+    public BitmapSource Texture { get; }
+    public int Width => _width * Step;
+    public int Height => _height * Step;
     private static readonly Dictionary<Bounds, Wallpaper> Cache = [];
 
     public static Wallpaper For(Bounds monitor)
@@ -29,29 +31,19 @@ internal sealed class Wallpaper
         lock (Cache) Cache.Clear();
     }
 
-    public int At(double x, double y)
-    {
-        double u = Math.Clamp((x - _bounds.X) / Step, 0, _width - 1.001);
-        double v = Math.Clamp((y - _bounds.Y) / Step, 0, _height - 1.001);
-        int i = (int)v * _width + (int)u;
-        int fx = (int)((u - (int)u) * 256);
-        int fy = (int)((v - (int)v) * 256);
-        return Mix(Mix(_pixels[i], _pixels[i + 1], fx), Mix(_pixels[i + _width], _pixels[i + _width + 1], fx), fy);
-    }
-
-    private static int Mix(int a, int b, int f)
-    {
-        int rb = (a & 0xff00ff) * (256 - f) + (b & 0xff00ff) * f;
-        int g = (a & 0xff00) * (256 - f) + (b & 0xff00) * f;
-        return ((rb >> 8) & 0xff00ff) | ((g >> 8) & 0xff00);
-    }
-
     private Wallpaper(Bounds monitor)
     {
-        _bounds = monitor;
         _width = Math.Max(2, monitor.Width / Step + 2);
         _height = Math.Max(2, monitor.Height / Step + 2);
         _pixels = new int[_width * _height];
+        Read(monitor);
+        Texture = BitmapSource.Create(_width, _height, 96, 96, PixelFormats.Bgr32, null, _pixels, _width * 4);
+        Texture.Freeze();
+        _pixels = [];
+    }
+
+    private void Read(Bounds monitor)
+    {
         uint mode = 4;
         uint solid = 0x55422d;
         string? path = null;
@@ -111,11 +103,9 @@ internal sealed class Wallpaper
                 }
             }
             var scratch = new int[_pixels.Length];
-            for (int pass = 0; pass < 3; pass++)
-            {
-                Blur(_pixels, scratch, _width, _height);
-                Blur(scratch, _pixels, _height, _width);
-            }
+            // Keep edge detail for the lens. The shader softens the middle separately.
+            Blur(_pixels, scratch, _width, _height);
+            Blur(scratch, _pixels, _height, _width);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or COMException)
         { /* Keep the system background colour for unavailable wallpapers. */ }
@@ -124,7 +114,7 @@ internal sealed class Wallpaper
     // Each horizontal pass transposes the output for the next vertical pass.
     private static void Blur(int[] input, int[] output, int w, int h)
     {
-        const int radius = 2, count = radius * 2 + 1;
+        const int radius = 1, count = radius * 2 + 1;
         for (int y = 0; y < h; y++)
         {
             int r = 0, g = 0, b = 0;

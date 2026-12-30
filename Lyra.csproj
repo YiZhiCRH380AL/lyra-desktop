@@ -8,7 +8,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <ApplicationIcon>Assets\Lyra.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.0.0-alpha.1</Version>
+    <Version>0.0.0-alpha.2</Version>
     <Product>Lyra</Product>
     <Description>Lyra M · 天琴座桌面唱片机与应用夹</Description>
     <PublishDir>$(MSBuildProjectDirectory)\dist\</PublishDir>
@@ -17,6 +17,7 @@
     <SelfContained>false</SelfContained>
   </PropertyGroup>
   <ItemGroup>
-    <Resource Include="Assets\Dawn.png;Assets\Vinyl.png" />
+    <Resource Include="Assets\Dawn.png;Assets\Vinyl.png;Assets\Liquid.ps" />
+    <None Update="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

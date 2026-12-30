@@ -7,14 +7,20 @@ namespace Lyra;
 
 internal sealed class GlassWindow : Window
 {
-    private const int Pad = 18;
+    private const int Pad = 28;
     private readonly LiquidSurface _surface;
     private readonly Placement? _placement;
     private readonly Viewbox _frame;
     private readonly DispatcherTimer _redraw;
     private readonly int _width, _height;
     private double _scale;
-    private bool _shown;
+    private bool _shown, _dismissing, _dragging;
+    private readonly ScaleTransform _stretch = new();
+    private readonly RotateTransform _tilt = new();
+    private readonly TranslateTransform _offset = new();
+    private PixelPoint _grab, _previous;
+    private double _pivot = .5;
+    private long _lastMove;
     private nint Hwnd => new WindowInteropHelper(this).Handle;
     public event Action? Moving;
     public double Scale => _scale;
@@ -36,17 +42,24 @@ internal sealed class GlassWindow : Window
         Left = 0;
         Top = 0;
         Opacity = 0;
-        _surface = new LiquidSurface(width, height, placement == null ? 30 : 39, content);
+        _surface = new LiquidSurface(width, height, placement == null ? 42 : 56, content);
         _frame = new Viewbox { Child = _surface, Margin = new(Pad), Stretch = Stretch.Fill };
+        _frame.RenderTransform = new TransformGroup { Children = { _stretch, _tilt, _offset } };
         Content = _frame;
-        _redraw = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(24) };
+        _redraw = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(15) };
         _redraw.Tick += (_, _) => { _redraw.Stop(); RefreshGlass(); };
         LocationChanged += (_, _) => ScheduleRedraw();
         SizeChanged += (_, _) => ScheduleRedraw();
         DpiChanged += (_, _) => ScheduleRedraw();
         Loaded += (_, _) => ScheduleRedraw();
         Closed += (_, _) => { _shown = false; _redraw.Stop(); };
-        if (placement != null) MouseLeftButtonDown += Drag;
+        if (placement != null)
+        {
+            MouseLeftButtonDown += BeginDrag;
+            MouseMove += MoveWidget;
+            MouseLeftButtonUp += (_, _) => EndDrag();
+            LostMouseCapture += (_, _) => { if (!IsMouseCaptured) EndDrag(); };
+        }
         ApplyScale();
     }
 
@@ -66,7 +79,7 @@ internal sealed class GlassWindow : Window
         Show();
         _shown = true;
         Position(origin);
-        Reveal(.94, .5);
+        Reveal(.5, _width == Library.PanelWidth ? 95 : 0);
     }
 
     public void ShowBeside(Bounds parent, int rowCenter)
@@ -90,40 +103,99 @@ internal sealed class GlassWindow : Window
             pivot = .5;
         }
         Position(new PixelPoint(x, y), area);
-        Reveal(.82, pivot);
+        Reveal(pivot, 0, Math.Clamp((rowCenter - Pane.Top) / (double)Pane.Height, .15, .85));
     }
 
-    private void Reveal(double start, double pivot)
+    private void Reveal(double pivot, int delay, double centerY = .5)
     {
-        var transform = new ScaleTransform();
-        _frame.RenderTransform = transform;
-        _frame.RenderTransformOrigin = new(pivot, .5);
-        Design.Ease(transform, ScaleTransform.ScaleXProperty, 1, 300, start);
-        Design.Ease(transform, ScaleTransform.ScaleYProperty, 1, 300, start);
-        Opacity = 1;
-        Design.Fade(this, 185);
+        bool folder = _placement == null;
+        _pivot = pivot;
+        _frame.RenderTransformOrigin = new(pivot, centerY);
+        Motion.Move(_stretch, ScaleTransform.ScaleXProperty, 1, 540, folder ? .14 : .78, delay);
+        Motion.Move(_stretch, ScaleTransform.ScaleYProperty, 1, 590, folder ? .36 : .70, delay);
+        Motion.Move(_offset, TranslateTransform.XProperty, 0, 480, (pivot - .5) * 24, delay);
+        Motion.Move(_offset, TranslateTransform.YProperty, 0, 590, folder ? 0 : 32, delay);
+        Motion.Fade(this, 1, 210, 0, delay);
         RefreshGlass(true);
     }
 
-    private void Drag(object sender, MouseButtonEventArgs e)
+    public void Dismiss()
     {
-        if (e.ButtonState != MouseButtonState.Pressed || e.Handled) return;
-        e.Handled = true;
+        if (_dismissing || !_shown) return;
+        _dismissing = true;
+        IsHitTestVisible = false;
+        Motion.Move(_stretch, ScaleTransform.ScaleXProperty, .2, 235, spring: false);
+        Motion.Move(_stretch, ScaleTransform.ScaleYProperty, .48, 235, spring: false);
+        Motion.Move(_offset, TranslateTransform.XProperty, (_pivot - .5) * 24, 210, spring: false);
+        Motion.Fade(this, 0, 155, delay: 30, finished: () => { if (_shown) Close(); });
+    }
+
+    private void BeginDrag(object sender, MouseButtonEventArgs e)
+    {
+        if (e.Handled || e.ButtonState != MouseButtonState.Pressed || !CaptureMouse()) return;
         Moving?.Invoke();
-        try { DragMove(); }
-        catch (InvalidOperationException) { return; }
-        if (_shown) Position(Pane.Location);
+        _dragging = true;
+        e.Handled = true;
+        GetWindowRect(Hwnd, out var rect);
+        _previous = Forms.Cursor.Position;
+        _grab = new(_previous.X - rect.Left, _previous.Y - rect.Top);
+        _lastMove = Environment.TickCount64;
+        _surface.Press(true);
+        Motion.Move(_stretch, ScaleTransform.ScaleXProperty, 1.033, 290);
+        Motion.Move(_stretch, ScaleTransform.ScaleYProperty, 1.026, 290);
+        _tilt.BeginAnimation(RotateTransform.AngleProperty, null);
+        _offset.BeginAnimation(TranslateTransform.XProperty, null);
+        _offset.BeginAnimation(TranslateTransform.YProperty, null);
+    }
+
+    private void MoveWidget(object sender, MouseEventArgs e)
+    {
+        if (!_dragging || !_shown) return;
+        if (e.LeftButton != MouseButtonState.Pressed) { EndDrag(); return; }
+        var mouse = Forms.Cursor.Position;
+        if (mouse == _previous) return;
+        long now = Environment.TickCount64;
+        double dt = Math.Max(6, now - _lastMove);
+        double vx = Math.Clamp((mouse.X - _previous.X) / dt, -2.5, 2.5);
+        double vy = Math.Clamp((mouse.Y - _previous.Y) / dt, -2.5, 2.5);
+        _previous = mouse;
+        _lastMove = now;
+        SetWindowPos(Hwnd, 0, mouse.X - _grab.X, mouse.Y - _grab.Y, 0, 0, 0x0015);
+        if (!Motion.Enabled) return;
+        _tilt.Angle = .68 * _tilt.Angle + .32 * vx * .88;
+        _offset.X = .72 * _offset.X - 1.08 * vx;
+        _offset.Y = .72 * _offset.Y - 1.08 * vy;
+    }
+
+    private void EndDrag()
+    {
+        if (!_dragging) return;
+        _dragging = false;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        if (!_shown) return;
+        _surface.Press(false);
+        Motion.Move(_stretch, ScaleTransform.ScaleXProperty, 1, 490);
+        Motion.Move(_stretch, ScaleTransform.ScaleYProperty, 1, 520);
+        Motion.Move(_tilt, RotateTransform.AngleProperty, 0, 580);
+        Motion.Move(_offset, TranslateTransform.XProperty, 0, 520);
+        Motion.Move(_offset, TranslateTransform.YProperty, 0, 520);
+        Position(Pane.Location, Forms.Screen.FromRectangle(Pane).WorkingArea);
     }
 
     public void ResizeTo(double factor)
     {
         Moving?.Invoke();
+        if (!_shown || _scale == factor) return;
         var old = Pane;
+        double start = Math.Min(1.07, _scale / factor);
         _scale = factor;
         ApplyScale();
         var center = new PixelPoint(old.X + (old.Width - Pixels(_width * factor)) / 2,
                                     old.Y + (old.Height - Pixels(_height * factor)) / 2);
         Position(center, Forms.Screen.FromRectangle(old).WorkingArea);
+        Motion.Move(_stretch, ScaleTransform.ScaleXProperty, 1, 550, start);
+        Motion.Move(_stretch, ScaleTransform.ScaleYProperty, 1, 600, start);
+        _surface.Ripple(new Point(_width / 2d, _height / 2d));
     }
 
     private void ApplyScale()

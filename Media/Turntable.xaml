@@ -41,10 +41,25 @@
         </Ellipse.Fill>
     </Ellipse>
     <Ellipse Canvas.Left="73" Canvas.Top="56" Width="131" Height="131" Stroke="#A0050A0E" StrokeThickness="2" Fill="#111419"/>
+    <Ellipse x:Name="Previous" Canvas.Left="75" Canvas.Top="58" Width="127" Height="127"
+             RenderTransformOrigin=".5,.5" RenderOptions.BitmapScalingMode="HighQuality" Opacity="0"/>
     <Ellipse x:Name="Label" Canvas.Left="75" Canvas.Top="58" Width="127" Height="127" Stroke="#58FFFFFF"
-             StrokeThickness=".8" RenderOptions.BitmapScalingMode="HighQuality">
+             StrokeThickness=".8" RenderTransformOrigin=".5,.5" RenderOptions.BitmapScalingMode="HighQuality">
         <Ellipse.Fill>
             <ImageBrush ImageSource="/Assets/Dawn.png" Stretch="UniformToFill"/>
+        </Ellipse.Fill>
+    </Ellipse>
+    <Ellipse x:Name="Sweep" Canvas.Left="35" Canvas.Top="18" Width="207" Height="207" Opacity="0">
+        <Ellipse.Fill>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,.32" SpreadMethod="Pad">
+                <GradientStop Color="#00FFFFFF" Offset=".33"/>
+                <GradientStop Color="#4EFFFFFF" Offset=".48"/>
+                <GradientStop Color="#0BFFFFFF" Offset=".57"/>
+                <GradientStop Color="#00FFFFFF" Offset=".71"/>
+                <LinearGradientBrush.RelativeTransform>
+                    <TranslateTransform x:Name="Reflection"/>
+                </LinearGradientBrush.RelativeTransform>
+            </LinearGradientBrush>
         </Ellipse.Fill>
     </Ellipse>
     <Ellipse Canvas.Left="240" Canvas.Top="28" Width="36" Height="36" Fill="#222933" Stroke="#7BFFFFFF" StrokeThickness="1.2">

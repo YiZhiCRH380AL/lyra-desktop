@@ -33,24 +33,4 @@ internal static class Design
             Effect = Shadow(5, 1.2, .48), VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false
         };
-
-    public static void Ease(Animatable target, DependencyProperty property, double to, int ms, double? from = null)
-    {
-        if (!SystemParameters.ClientAreaAnimation) ms = 0;
-        var motion = new DoubleAnimation
-        {
-            From = from ?? (double)target.GetValue(property), To = to,
-            Duration = TimeSpan.FromMilliseconds(ms), FillBehavior = FillBehavior.Stop,
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
-        target.SetValue(property, to);
-        target.BeginAnimation(property, motion);
-    }
-
-    public static void Fade(UIElement target, int ms = 240)
-    {
-        if (!SystemParameters.ClientAreaAnimation) return;
-        target.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, target.Opacity,
-            TimeSpan.FromMilliseconds(ms)) { FillBehavior = FillBehavior.Stop });
-    }
 }

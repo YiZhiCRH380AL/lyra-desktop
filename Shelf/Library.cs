@@ -8,7 +8,7 @@ internal sealed class Library : Grid
     private readonly ScrollViewer _scroll;
     private GlassWindow? _flyout;
     private AppGroup? _active;
-    private TextBox? _name;
+    private Action? _release;
     private static List<AppGroup> Groups => App.State.Folders;
 
     public Library()
@@ -33,7 +33,7 @@ internal sealed class Library : Grid
             while (Groups.Any(g => g.Name == name)) name = $"新建文件夹 {++index}";
             var group = new AppGroup { Name = name, Items = [.. files] };
             Groups.Add(group);
-            Redraw(save: true);
+            Redraw(save: true, arrival: group);
             _scroll.ScrollToBottom();
         };
         PreviewMouseLeftButtonDown += (_, e) =>
@@ -77,7 +77,7 @@ internal sealed class Library : Grid
         e.Effects = Launcher.Dropped(e.Data).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
     }
 
-    private void Redraw(bool save)
+    private void Redraw(bool save, AppGroup? arrival = null)
     {
         _hint.Visibility = Groups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _tiles.Children.Clear();
@@ -98,6 +98,8 @@ internal sealed class Library : Grid
             };
             tile.ContextMenu = new ContextMenu { Items = { remove } };
             _tiles.Children.Add(tile);
+            if (group == arrival) tile.Arrive(0);
+            else if (!save && _tiles.Children.Count <= 6) tile.Arrive(175 + 47 * _tiles.Children.Count);
         }
         if (save) App.State.Save();
     }
@@ -105,7 +107,7 @@ internal sealed class Library : Grid
     private void Append(AppGroup group, string[] files)
     {
         group.Items.AddRange(files.Except(group.Items, StringComparer.OrdinalIgnoreCase).ToArray());
-        Redraw(true);
+        Redraw(true, group);
         if (_active == group) Populate(group);
     }
 
@@ -127,7 +129,7 @@ internal sealed class Library : Grid
         };
         body.RowDefinitions.Add(new() { Height = new(61) });
         body.RowDefinitions.Add(new());
-        _name = new TextBox
+        var editor = new TextBox
         {
             Text = group.Name, FontSize = 17, Foreground = Brushes.White,
             CaretBrush = Brushes.White, Background = Brushes.Transparent, BorderThickness = new(0),
@@ -135,7 +137,7 @@ internal sealed class Library : Grid
             VerticalAlignment = VerticalAlignment.Center, Width = 248, MaxLength = 28,
             ToolTip = "点击修改文件夹名称", Effect = Design.Shadow(5, 1, .35)
         };
-        var editor = _name;
+        Motion.Rise(editor, 9, 75);
         editor.GotKeyboardFocus += (_, _) => editor.SelectAll();
         editor.LostKeyboardFocus += (_, _) => SaveName(group, editor);
         editor.PreviewKeyDown += (_, e) =>
@@ -169,15 +171,17 @@ internal sealed class Library : Grid
         {
             if (_flyout == flyout && !IsMouseOver) CloseFolder();
         };
-        flyout.Closing += (_, _) =>
+        void Release()
         {
             if (_flyout != flyout) return;
             SaveName(group, editor);
             _active = null;
             _flyout = null;
-            _name = null;
+            _release = null;
             _apps = null;
-        };
+        }
+        _release = Release;
+        flyout.Closing += (_, _) => Release();
         flyout.ShowBeside(host.Pane, (int)center.Y);
     }
 
@@ -209,8 +213,9 @@ internal sealed class Library : Grid
             };
             tile.ContextMenu = new ContextMenu { Items = { remove } };
             _apps.Children.Add(tile);
+            int index = _apps.Children.Count - 1;
+            if (index < 9) tile.Arrive(90 + index * 37);
         }
-        Design.Fade(_apps, 180);
     }
 
     private void SaveName(AppGroup group, TextBox box)
@@ -226,7 +231,9 @@ internal sealed class Library : Grid
 
     public void CloseFolder()
     {
-        _flyout?.Close();
+        var closing = _flyout;
+        _release?.Invoke();
+        closing?.Dismiss();
     }
 
     public void RefreshGlass() => _flyout?.RefreshGlass(true);
