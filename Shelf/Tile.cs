@@ -24,6 +24,7 @@ internal sealed class Tile : Border
         var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(icon);
         var caption = Design.Label(text, 12.5);
+        GlassInk.Attach(caption);
         caption.Margin = new(4, 6, 4, 0);
         panel.Children.Add(caption);
         _highlight = new Border

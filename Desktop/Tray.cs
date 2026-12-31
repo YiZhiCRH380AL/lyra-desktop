@@ -25,6 +25,7 @@ internal sealed class Tray
     private void Run()
     {
         using var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add(Finishes());
         menu.Items.Add(Sizes("唱片机大小", _record));
         menu.Items.Add(Sizes("应用区大小", _library));
         menu.Items.Add(new Forms.ToolStripSeparator());
@@ -48,6 +49,22 @@ internal sealed class Tray
         icon.Visible = false;
         _menu = null;
         _icon = null;
+    }
+
+    private Forms.ToolStripMenuItem Finishes()
+    {
+        var group = new Forms.ToolStripMenuItem("玻璃通透度");
+        foreach (var (title, finish) in new[] { ("极透", GlassFinish.Crystal), ("清透", GlassFinish.Clear), ("柔光", GlassFinish.Soft) })
+        {
+            var item = new Forms.ToolStripMenuItem(title) { Checked = App.State.Finish == finish };
+            item.Click += (_, _) =>
+            {
+                foreach (Forms.ToolStripMenuItem option in group.DropDownItems) option.Checked = option == item;
+                _ui.InvokeAsync(() => App.State.ChangeFinish(finish));
+            };
+            group.DropDownItems.Add(item);
+        }
+        return group;
     }
 
     private Forms.ToolStripMenuItem Sizes(string title, GlassWindow widget)

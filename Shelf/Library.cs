@@ -17,6 +17,7 @@ internal sealed class Library : Grid
         Height = PanelHeight;
         Background = Brushes.Transparent;
         _scroll = ListView(_tiles, 208);
+        GlassInk.Attach(_hint);
         Children.Add(_scroll);
         Children.Add(_hint);
         AllowDrop = true;
@@ -137,6 +138,7 @@ internal sealed class Library : Grid
             VerticalAlignment = VerticalAlignment.Center, Width = 248, MaxLength = 28,
             ToolTip = "点击修改文件夹名称", Effect = Design.Shadow(5, 1, .35)
         };
+        GlassInk.Attach(editor);
         Motion.Rise(editor, 9, 75);
         editor.GotKeyboardFocus += (_, _) => editor.SelectAll();
         editor.LostKeyboardFocus += (_, _) => SaveName(group, editor);

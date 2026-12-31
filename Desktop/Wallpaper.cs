@@ -8,7 +8,10 @@ namespace Lyra;
 internal sealed class Wallpaper
 {
     private const int Step = 2;
-    private int[] _pixels;
+    // One luminance value per 8x8 desktop pixels is enough to adapt small labels.
+    private const int Cell = 4;
+    private readonly byte[] _light;
+    private readonly int _columns, _rows;
     private readonly int _width;
     private readonly int _height;
     public BitmapSource Texture { get; }
@@ -35,14 +38,47 @@ internal sealed class Wallpaper
     {
         _width = Math.Max(2, monitor.Width / Step + 2);
         _height = Math.Max(2, monitor.Height / Step + 2);
-        _pixels = new int[_width * _height];
-        Read(monitor);
-        Texture = BitmapSource.Create(_width, _height, 96, 96, PixelFormats.Bgr32, null, _pixels, _width * 4);
+        var pixels = new int[_width * _height];
+        Read(monitor, pixels);
+        Texture = BitmapSource.Create(_width, _height, 96, 96, PixelFormats.Bgr32, null, pixels, _width * 4);
         Texture.Freeze();
-        _pixels = [];
+        _columns = (_width + Cell - 1) / Cell;
+        _rows = (_height + Cell - 1) / Cell;
+        _light = new byte[_columns * _rows];
+        for (int y = 0; y < _rows; y++)
+        for (int x = 0; x < _columns; x++)
+        {
+            int intensity = 0;
+            for (int j = 0; j < Cell; j++)
+            for (int i = 0; i < Cell; i++)
+            {
+                int packed = pixels[Math.Min(y * Cell + j, _height - 1) * _width + Math.Min(x * Cell + i, _width - 1)];
+                int r = packed >> 16 & 255, g = packed >> 8 & 255, b = packed & 255;
+                intensity += 54 * r * r + 183 * g * g + 19 * b * b;
+            }
+            _light[y * _columns + x] = (byte)Math.Sqrt(intensity / (256 * Cell * Cell));
+        }
     }
 
-    private void Read(Bounds monitor)
+    public (double average, int range) LightUnder(System.Windows.Rect area)
+    {
+        int left = Math.Clamp((int)(area.Left * _width / Cell), 0, _columns - 1);
+        int right = Math.Clamp((int)(area.Right * _width / Cell), left, _columns - 1);
+        int top = Math.Clamp((int)(area.Top * _height / Cell), 0, _rows - 1);
+        int bottom = Math.Clamp((int)(area.Bottom * _height / Cell), top, _rows - 1);
+        int sum = 0, low = 255, high = 0;
+        for (int row = top; row <= bottom; row++)
+        for (int col = left; col <= right; col++)
+        {
+            int light = _light[row * _columns + col];
+            sum += light;
+            low = Math.Min(low, light);
+            high = Math.Max(high, light);
+        }
+        return ((double)sum / ((bottom - top + 1) * (right - left + 1)), high - low);
+    }
+
+    private void Read(Bounds monitor, int[] pixels)
     {
         uint mode = 4;
         uint solid = 0x55422d;
@@ -67,7 +103,7 @@ internal sealed class Wallpaper
         catch (COMException) { }
         finally { if (source != null) Marshal.FinalReleaseComObject(source); }
 
-        Array.Fill(_pixels, (int)((solid & 255) << 16 | (solid & 0xff00) | (solid >> 16 & 255)));
+        Array.Fill(pixels, (int)((solid & 255) << 16 | (solid & 0xff00) | (solid >> 16 & 255)));
         try
         {
             path ??= Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallPaper", "") as string;
@@ -99,35 +135,12 @@ internal sealed class Wallpaper
                 for (int x = 0; x < _width; x++)
                 {
                     int i = mode == 1 ? x * Step % width : (int)((x * Step - x0) / sx);
-                    if (i >= 0 && i < width) _pixels[y * _width + x] = data[(j * h / height) * w + i * w / width];
+                    if (i >= 0 && i < width) pixels[y * _width + x] = data[(j * h / height) * w + i * w / width];
                 }
             }
-            var scratch = new int[_pixels.Length];
-            // Keep edge detail for the lens. The shader softens the middle separately.
-            Blur(_pixels, scratch, _width, _height);
-            Blur(scratch, _pixels, _height, _width);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or COMException)
         { /* Keep the system background colour for unavailable wallpapers. */ }
-    }
-
-    // Each horizontal pass transposes the output for the next vertical pass.
-    private static void Blur(int[] input, int[] output, int w, int h)
-    {
-        const int radius = 1, count = radius * 2 + 1;
-        for (int y = 0; y < h; y++)
-        {
-            int r = 0, g = 0, b = 0;
-            for (int x = -radius; x < w + radius; x++)
-            {
-                int c = input[y * w + Math.Clamp(x, 0, w - 1)];
-                r += (c >> 16) & 255; g += (c >> 8) & 255; b += c & 255;
-                if (x < radius) continue;
-                output[(x - radius) * h + y] = (r / count << 16) | (g / count << 8) | (b / count);
-                c = input[y * w + Math.Max(0, x - radius * 2)];
-                r -= (c >> 16) & 255; g -= (c >> 8) & 255; b -= c & 255;
-            }
-        }
     }
 
     [StructLayout(LayoutKind.Sequential)]

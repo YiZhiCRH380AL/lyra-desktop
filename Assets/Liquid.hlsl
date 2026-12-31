@@ -1,6 +1,7 @@
 // WPF ps_3_0 adaptation of the material in retro7/liquid-glass-windows.
 // Copyright (c) 2026 retro7, MIT. See THIRD-PARTY-NOTICES.txt.
-// Coordinates are local DIPs. s0 contains only the wallpaper under the lens.
+// s0 is a wallpaper crop. The unpainted portion of the premultiplied
+// output transmits the desktop itself through the transparent WPF window.
 sampler2D backdrop : register(s0);
 float2 size : register(c0);
 float radius : register(c1);
@@ -10,34 +11,36 @@ float pressure : register(c4);
 float time : register(c5);
 float2 origin : register(c6);
 float miniature : register(c7);
+float diffusion : register(c8);
+float formation : register(c9);
 
-// A continuous corner, matching GlassContour. The cubic norm gives a flatter
-// shoulder than a circular arc and a smooth normal at the straight portions.
+// The cubic norm also defines GlassContour. Correct the distance by the
+// gradient length to keep the highlights the same width around each corner.
 float depthAt(float2 p, out float2 normal)
 {
     float2 q = abs(p) + radius - size * .5;
     float2 m = max(q, 0);
-    float distance = pow(max(dot(m * m, m), 1e-9), 1.0 / 3.0);
+    float r = pow(max(dot(m * m, m), 1e-9), 1.0 / 3.0);
     float2 axis = float2(step(q.y, q.x), 1 - step(q.y, q.x));
-    float2 g = m * m + axis * .00001;
-    normal = sign(p) * g * rsqrt(max(dot(g, g), 1e-10));
-    return max(0, radius - distance - min(max(q.x, q.y), 0));
+    float2 g = m * m + axis * .0001;
+    float inv = rsqrt(dot(g, g));
+    normal = sign(p) * g * inv;
+    float correction = clamp(r * r * inv, 1, 1.14);
+    return max(0, radius - r - min(max(q.x, q.y), 0)) * correction;
 }
 
-float3 readGlass(float2 at, float2 dispersion, float radius)
+// Three close taps for the refracted edge. Scatter the transmitted light
+// separately, without smearing the chromatic detail in that narrow band.
+float3 readGlass(float2 at, float2 prism, float scatter)
 {
-    float2 px = radius / size;
-    float2 dx = float2(.924, .383) * px;
-    float2 dy = float2(-.383, .924) * px;
-    float2 diagonal = (dx + dy) * .98;
-    float2 opposite = (dx - dy) * .98;
-    float3 surface = float3(tex2D(backdrop, at + dispersion).r, tex2D(backdrop, at).g,
-                            tex2D(backdrop, at - dispersion).b);
-    float3 soft = tex2D(backdrop, at + dx).rgb + tex2D(backdrop, at - dx).rgb
-                + tex2D(backdrop, at + dy).rgb + tex2D(backdrop, at - dy).rgb;
-    float3 wide = tex2D(backdrop, at + diagonal).rgb + tex2D(backdrop, at - diagonal).rgb
-                + tex2D(backdrop, at + opposite).rgb + tex2D(backdrop, at - opposite).rgb;
-    return surface * .42 + soft * .095 + wide * .05;
+    float2 off = scatter / size;
+    float2 dx = float2(.924, .383) * off;
+    float2 dy = float2(-.383, .924) * off;
+    float3 focus = float3(tex2D(backdrop, at + prism).r, tex2D(backdrop, at).g,
+                          tex2D(backdrop, at - prism).b);
+    float3 sides = tex2D(backdrop, at + dx).rgb + tex2D(backdrop, at - dx).rgb
+                 + tex2D(backdrop, at + dy).rgb + tex2D(backdrop, at - dy).rgb;
+    return focus * .52 + sides * .12;
 }
 
 float4 main(float2 uv : TEXCOORD0) : COLOR0
@@ -45,50 +48,61 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
     float2 p = (uv - .5) * size;
     float2 n;
     float d = depthAt(p, n);
-    float unit = lerp(1, .44, miniature);
-    float width = (22 + 4 * pressure) * unit;
-    float u = saturate(1 - d / width);
+    float unit = lerp(1, .46, miniature);
     float2 toPointer = (pointer - uv) * size;
-    float proximity = exp2(-dot(toPointer, toPointer) / (9900 * unit)) * hover;
-
-    // A travelling disturbance changes the sample coordinates and the caustic
-    // together. No per-frame time uniform is needed after the pulse settles.
+    float proximity = exp2(-dot(toPointer, toPointer) / (6400 * unit)) * hover;
     float2 wave = (uv - origin) * size;
     float dist = length(wave);
-    float phase = (dist - length(size) * time) / (21 * unit);
-    float ripple = exp2(-phase * phase) * (1 - time);
-    float2 motion = wave / max(1, dist) * ripple * phase * 14 * unit;
-    float2 inward = normalize(n + .28 * (uv - .5) + float2(.0001, .0001));
-    float strength = (2.52 + .47 * pressure + .36 * proximity) * width;
-    float2 shift = inward * strength * u * u;
-    float2 magnify = p * (.027 + .08 * miniature + .025 * pressure);
-    float2 centre = uv + (motion - shift - magnify + toPointer * proximity * .058) / size;
-    float2 prism = shift / size * (.058 + .034 * pressure);
-    float blur = lerp(5.0, .58, smoothstep(0, .9, u)) * unit;
-    float3 rgb = readGlass(centre, prism, blur);
+    float phase = (dist - length(size) * time) / (22 * unit);
+    float pulse = exp2(-phase * phase) * (1 - time);
 
-    // Light-dependent tint keeps dark wallpaper transparent and protects text
-    // on white wallpaper. The perimeter transmits more of the original image.
-    float luma = dot(rgb, float3(.213, .715, .072));
-    rgb = lerp(luma.xxx, rgb, 1.23);
-    float tint = (.12 + .27 * smoothstep(.44, .95, luma)) * (1 - .60 * u);
-    rgb = lerp(rgb, float3(.11,.15,.19), tint);
-    rgb += (.024 + .060 * (1 - uv.y) + .082 * miniature) * float3(.92,.97,1);
+    // Grow the curved portion on interaction, leaving the central plane
+    // aligned with the desktop. Only the outer lip folds the image inward.
+    float width = unit * (14.5 + pressure * 3.5 + 1.7 * proximity);
+    float u = saturate(1 - d / width);
+    float bend = u * u * (1.78 + .43 * u + .28 * pressure);
+    float2 inward = normalize(n + .19 * (uv - .5) + float2(.0001,.0001));
+    float2 shift = inward * (width * bend * formation);
+    float2 displacement = wave / max(1, dist) * pulse * phase * 12 * unit;
+    float2 zoom = p * (.038 * miniature + .012 * pressure) * formation;
+    float2 at = uv + (displacement - shift - zoom + toPointer * proximity * .028) / size;
+    float2 prism = shift * (.026 + .016 * pressure) / size;
+    float scatter = lerp(1.6 + diffusion * 8, .22, smoothstep(0,.78,u)) * unit;
+    float3 rgb = readGlass(at, prism, scatter);
 
-    // An opposing pair of grazing lights, a narrow dark bevel, and an inner
-    // focus line catch different parts of the edge as the pointer moves.
-    float2 light = normalize(float2(-.61,-.8) + (pointer - .5) * (1.27 * hover));
-    float facing = dot(normalize(n + (uv - .5) * .94 + .0001), light);
-    float shine = pow(abs(facing), 4.2);
-    float rim = exp2(-d * 1.35);
-    float caustic = exp2(-pow(abs(d - 8.5 * unit) / (3.4 * unit), 2));
-    float occlusion = exp2(-pow(abs(d - 3.6 * unit) / (2.45 * unit), 2));
-    float sparkle = pow(saturate(abs(facing)), 18);
-    rgb *= 1 - occlusion * (.29 - .17 * shine);
-    rgb += rim * (.28 + 1.36 * shine + .90 * proximity);
-    rgb += caustic * (.021 + .068 * shine + .055 * proximity);
-    rgb += (.09 * shine + .15 * sparkle + .09 * proximity) * u * u;
-    rgb += (.09 * proximity + .12 * ripple) * float3(.87, .96, 1);
-    float alpha = saturate(.81 + .07 * miniature + .14 * u + .05 * rim);
-    return float4(saturate(rgb) * alpha, alpha);
+    // Use the wallpaper's own hue. No grey fill, cool bias or blanket
+    // dimming. The central alpha controls diffusion, not a grey tint.
+    float y = dot(rgb, float3(.213,.715,.072));
+    rgb = saturate(lerp(y.xxx, rgb, 1.13 + .08 * u));
+    float weight = diffusion + miniature * .085;
+    float action = saturate(.56 * pulse + .065 * pressure + .048 * proximity);
+    float edge = smoothstep(.025, .87, u);
+    float coverage = lerp(weight, .97, edge) * formation;
+    coverage += (1 - coverage) * action;
+
+    // Opposing highlights wrap around the contour. Their direction shifts
+    // with the light. A short contact band is strongest on bright wallpaper.
+    float2 light = normalize(float2(-.52,-.86) + (pointer - .5) * (1.36 * hover));
+    float2 facet = normalize(n + .85 * (uv - .5) + .0001);
+    float facing = saturate(abs(dot(facet, light)));
+    float glint = pow(facing, 4);
+    float hair = exp2(-d * 1.58);
+    float bevel = (d - 2.15 * unit) / (1.28 * unit);
+    float band = exp2(-bevel * bevel);
+    float focus = (d - 5.6 * unit) / (2.15 * unit);
+    float caustic = exp2(-focus * focus);
+    float shade = band * (.042 + .19 * y) * (1 - .58 * glint);
+    shade += hair * (.34 * y) * (1 - glint);
+    rgb *= 1 - shade;
+
+    // Reflect white light over the transmitted color in premultiplied alpha.
+    // Only the glints and the press response add light to the clear field.
+    float reflection = hair * (.15 + 1.12 * glint + .36 * proximity)
+                     + u * u * (.016 + .085 * glint)
+                     + caustic * (.018 + .057 * glint)
+                     + .046 * proximity + .098 * pulse;
+    reflection *= 1 - .46 * smoothstep(.68,1,y);
+    reflection = saturate(reflection * formation);
+    float alpha = coverage * (1 - reflection) + reflection;
+    return float4(rgb * coverage * (1 - reflection) + reflection, alpha);
 }

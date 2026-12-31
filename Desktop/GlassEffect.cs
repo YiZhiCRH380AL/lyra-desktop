@@ -24,13 +24,16 @@ internal sealed class GlassEffect : ShaderEffect
     private static readonly DependencyProperty WaveProperty = Constant("Wave", 5, 1d);
     private static readonly DependencyProperty OriginProperty = Constant("Origin", 6, new Point(.5, .5));
     private static readonly DependencyProperty SmallProperty = Constant("Small", 7, 0d);
+    private static readonly DependencyProperty DiffusionProperty = Constant("Diffusion", 8, .16d);
+    private static readonly DependencyProperty FormationProperty = Constant("Formation", 9, 1d);
 
     // A parameterless constructor is needed when WPF clones a Freezable.
     public GlassEffect()
     {
         PixelShader = Program.Value;
         foreach (var property in new[] { InputProperty, SizeProperty, RadiusProperty, PointerProperty,
-                     HoverProperty, PressureProperty, WaveProperty, OriginProperty, SmallProperty })
+                     HoverProperty, PressureProperty, WaveProperty, OriginProperty, SmallProperty,
+                     DiffusionProperty, FormationProperty })
             UpdateShaderValue(property);
     }
 
@@ -50,6 +53,13 @@ internal sealed class GlassEffect : ShaderEffect
 
     public void Highlight(bool lit) =>
         Motion.Move(this, HoverProperty, lit ? 1 : 0, lit ? 220 : 410, spring: false);
+
+    public void SetDiffusion(double amount, bool animate) =>
+        Motion.Move(this, DiffusionProperty, amount, animate ? 330 : 0, spring: false);
+
+    public void Form(bool opening, int delay) =>
+        Motion.Move(this, FormationProperty, opening ? 1 : 0, opening ? 470 : 175,
+            opening ? 0 : null, delay, spring: false);
 
     public void PointAt(Point normalized)
     {

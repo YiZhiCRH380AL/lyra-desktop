@@ -2,6 +2,8 @@ using System.Text.Json;
 
 namespace Lyra;
 
+internal enum GlassFinish { Clear, Crystal, Soft }
+
 internal sealed class Placement
 {
     public int? X { get; set; }
@@ -22,6 +24,17 @@ internal sealed class Preferences
 
     public Placement Record { get; set; } = new();
     public Placement Shelf { get; set; } = new();
+    public GlassFinish Finish { get; set; } = GlassFinish.Clear;
+    public event Action? FinishChanged;
+
+    public void ChangeFinish(GlassFinish finish)
+    {
+        if (finish == Finish) return;
+        Finish = finish;
+        FinishChanged?.Invoke();
+        Save();
+    }
+
     public List<AppGroup> Folders { get; set; } =
     [
         new() { Name = "常用应用", Items = [Launcher.Edge, Launcher.Explorer] }

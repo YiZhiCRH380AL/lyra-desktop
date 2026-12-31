@@ -86,5 +86,5 @@
     <Ellipse Canvas.Left="249" Canvas.Top="37" Width="18" Height="18" Fill="#343B43" Stroke="#FF5E6870"/>
     <Ellipse Canvas.Left="252" Canvas.Top="40" Width="12" Height="12" Fill="{StaticResource Chrome}"/>
     <TextBlock x:Name="TitleLine" Canvas.Left="22" Canvas.Top="244" FontSize="18.5" FontWeight="SemiBold" Text="暂无播放"/>
-    <TextBlock x:Name="ArtistLine" Canvas.Left="22" Canvas.Top="259" FontSize="14" Foreground="#EBFFFFFF"/>
+    <TextBlock x:Name="ArtistLine" Canvas.Left="22" Canvas.Top="259" FontSize="14"/>
 </Canvas>

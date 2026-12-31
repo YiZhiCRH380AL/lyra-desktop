@@ -3,11 +3,14 @@ namespace Lyra;
 internal partial class Turntable : Canvas
 {
     private readonly Brush _standby;
+    private readonly GlassInk _titleInk, _artistInk;
     private bool _playing, _spinning, _hasCover;
 
     public Turntable()
     {
         InitializeComponent();
+        _titleInk = GlassInk.Attach(TitleLine);
+        _artistInk = GlassInk.Attach(ArtistLine);
         _standby = Label.Fill;
         IsVisibleChanged += (_, _) => UpdateMotion(false);
         Loaded += (_, _) => Unveil();
@@ -21,6 +24,11 @@ internal partial class Turntable : Canvas
             TitleLine.Text = song.Title;
             ArtistLine.Text = song.Artist;
             SetTop(TitleLine, string.IsNullOrWhiteSpace(song.Artist) ? 244 : 232);
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                _titleInk.Update();
+                _artistInk.Update();
+            }, DispatcherPriority.Loaded);
             Motion.Rise(TitleLine, 14, 55);
             Motion.Rise(ArtistLine, 11, 125);
         }

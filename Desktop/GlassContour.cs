@@ -2,6 +2,27 @@ namespace Lyra;
 
 internal static class GlassContour
 {
+    // Clip the casting shape AND the inner part of its blurred shadow away.
+    // Leaving the filled shape behind the lens would darken all transmitted light.
+    public static Grid OuterShadow(Geometry contour, bool small)
+    {
+        var bounds = contour.Bounds;
+        bounds.Inflate(26, 26);
+        var exterior = new GeometryGroup
+        {
+            FillRule = FillRule.EvenOdd,
+            Children = { new RectangleGeometry(bounds), contour }
+        };
+        exterior.Freeze();
+        var caster = new System.Windows.Shapes.Path
+        {
+            Data = contour,
+            Fill = Brushes.Black,
+            Effect = small ? Design.Shadow(8, 2, .23) : Design.Shadow(19, 5, .21)
+        };
+        return new Grid { IsHitTestVisible = false, Clip = exterior, Children = { caster } };
+    }
+
     // Cubic superellipse arcs. The same curve is used for clipping, shading
     // and the contact shadow, so highlights meet at the corners at any DPI.
     public static Geometry Make(double w, double h, double r)

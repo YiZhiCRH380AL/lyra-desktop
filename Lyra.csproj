@@ -8,7 +8,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <ApplicationIcon>Assets\Lyra.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.0.0-alpha.2</Version>
+    <Version>0.0.0-alpha.3</Version>
     <Product>Lyra</Product>
     <Description>Lyra M · 天琴座桌面唱片机与应用夹</Description>
     <PublishDir>$(MSBuildProjectDirectory)\dist\</PublishDir>

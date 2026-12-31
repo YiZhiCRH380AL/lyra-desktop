@@ -16,7 +16,7 @@ internal sealed class LiquidSurface : Grid
     private readonly RadialGradientBrush _light = new(Design.ColorOf("#48FFFFFF"), Colors.Transparent);
     private readonly bool _small;
     private LiquidSurface? _parent;
-    private event Action? ViewChanged;
+    internal event Action? ViewChanged;
     private (Bounds screen, Bounds pane)? _last;
     private int _request;
 
@@ -27,33 +27,35 @@ internal sealed class LiquidSurface : Grid
         _small = small;
         var shape = GlassContour.Make(width, height, radius);
         _effect = GlassEffect.Create(new Size(width, height), radius, small);
-        Children.Add(new ShapePath
-        {
-            Data = shape, Fill = Design.Brush(small ? "#51121C28" : "#78122030"),
-            Effect = small ? Design.Shadow(7, 3, .52) : Design.Shadow(17, 6, .63),
-            IsHitTestVisible = false
-        });
+        Children.Add(GlassContour.OuterShadow(shape, small));
         var face = new Grid { Clip = shape, Background = Brushes.Transparent };
         Children.Add(face);
-        _image = new Border { Background = _map, IsHitTestVisible = false };
+        _image = new Border { Background = _map, IsHitTestVisible = false, Opacity = 0 };
         if (_effect != null) _image.Effect = _effect;
-        else _image.Opacity = .64;
         face.Children.Add(_image);
+        // Very low-alpha glints keep the shape draggable on flat wallpapers,
+        // even while an image is loading or GPU effects are unavailable.
         face.Children.Add(new Border
         {
-            Background = Design.Gradient(1.3, (small ? "#5CFFFFFF" : "#20FFFFFF", 0),
-                ("#02FFFFFF", .4), ("#0A06182C", .76), ("#25324668", 1)),
+            Background = Design.Gradient(1.22, (small ? "#1CFFFFFF" : "#0EFFFFFF", 0),
+                ("#01FFFFFF", .32), ("#01FFFFFF", .77), ("#08FFFFFF", 1)),
             IsHitTestVisible = false
         });
         _halo = new Border { Background = _light, Opacity = 0, IsHitTestVisible = false };
         face.Children.Add(_halo);
         face.Children.Add(new Grid { RenderTransform = _parallax, Children = { content } });
-        face.Children.Add(new ShapePath
+        if (_effect == null) face.Children.Add(new ShapePath
         {
-            Data = shape, StrokeThickness = _effect == null ? 2.6 : 1.65,
-            Stroke = Design.Gradient(.83, ("#CFFFFFFF", 0), ("#18FFFFFF", .34),
-                ("#03FFFFFF", .47), ("#32FFFFFF", .73), ("#CAFFFFFF", 1)), IsHitTestVisible = false
+            Data = shape, StrokeThickness = 1.95,
+            Stroke = Design.Gradient(.83, ("#E0FFFFFF", 0), ("#47FFFFFF", .34),
+                ("#16000000", .52), ("#32FFFFFF", .73), ("#C5FFFFFF", 1)), IsHitTestVisible = false
         });
+        Loaded += (_, _) =>
+        {
+            ApplyFinish(false);
+            App.State.FinishChanged += FinishChanged;
+        };
+        Unloaded += (_, _) => App.State.FinishChanged -= FinishChanged;
         if (small)
         {
             Loaded += Connect;
@@ -70,6 +72,48 @@ internal sealed class LiquidSurface : Grid
         PreviewDragLeave += (_, _) => Highlight(false);
         PreviewDragOver += (_, e) => Follow(e.GetPosition(this));
         PreviewDrop += (_, e) => { Highlight(false); Ripple(e.GetPosition(this)); };
+        AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => ViewChanged?.Invoke()));
+    }
+
+    private void FinishChanged() => ApplyFinish(true);
+
+    private void ApplyFinish(bool animate)
+    {
+        double diffusion = App.State.Finish switch
+        {
+            GlassFinish.Crystal => .035,
+            GlassFinish.Soft => .46,
+            _ => .16
+        };
+        _effect?.SetDiffusion(diffusion, animate);
+        if (_map.ImageSource != null && _effect == null)
+            Motion.Fade(_image, diffusion, animate ? 330 : 0);
+    }
+
+    public void Form(bool opening, int delay = 0) => _effect?.Form(opening, delay);
+
+    // Sample the final layout even while the folder or a label is springing in.
+    // TranslatePoint would include the transient animated scale and offset.
+    internal Point? RestingPosition(Visual child)
+    {
+        Point position = new();
+        Visual? node = child;
+        while (node != this)
+        {
+            if (node == null) return null;
+            position += VisualTreeHelper.GetOffset(node);
+            node = VisualTreeHelper.GetParent(node) as Visual;
+        }
+        return position;
+    }
+
+    internal (double average, int range)? LightUnder(Rect region)
+    {
+        if (_texture == null || _map.ImageSource == null) return null;
+        var crop = _map.Viewbox;
+        double dx = crop.Width / Width, dy = crop.Height / Height;
+        return _texture.LightUnder(new Rect(crop.X + region.X * dx, crop.Y + region.Y * dy,
+            region.Width * dx, region.Height * dy));
     }
 
     private void Connect(object sender, RoutedEventArgs e)
@@ -94,8 +138,7 @@ internal sealed class LiquidSurface : Grid
 
     private void CropFolder()
     {
-        if (_parent == null || _parent._map.ImageSource == null || !_parent.IsAncestorOf(this)) return;
-        var origin = TranslatePoint(new Point(), _parent);
+        if (_parent?._map.ImageSource == null || _parent.RestingPosition(this) is not { } origin) return;
         var box = _parent._map.Viewbox;
         var dx = box.Width / _parent.Width;
         var dy = box.Height / _parent.Height;
@@ -105,7 +148,7 @@ internal sealed class LiquidSurface : Grid
     public void Highlight(bool on)
     {
         _effect?.Highlight(on);
-        Motion.Fade(_halo, on ? (_effect == null ? .68 : .21) : 0, on ? 180 : 370);
+        Motion.Fade(_halo, on ? (_effect == null ? .29 : .095) : 0, on ? 180 : 370);
         if (on) return;
         Motion.Move(_parallax, TranslateTransform.XProperty, 0, 460);
         Motion.Move(_parallax, TranslateTransform.YProperty, 0, 460);
@@ -133,8 +176,14 @@ internal sealed class LiquidSurface : Grid
     private void SetCrop(ImageSource texture, Rect box)
     {
         if (_map.ImageSource == texture && _map.Viewbox == box) return;
+        bool first = _map.ImageSource == null;
         _map.ImageSource = texture;
         _map.Viewbox = box;
+        if (first)
+        {
+            if (_effect != null) Motion.Fade(_image, 1, 190);
+            else ApplyFinish(true);
+        }
         ViewChanged?.Invoke();
     }
 

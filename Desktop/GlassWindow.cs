@@ -111,6 +111,7 @@ internal sealed class GlassWindow : Window
         bool folder = _placement == null;
         _pivot = pivot;
         _frame.RenderTransformOrigin = new(pivot, centerY);
+        _surface.Form(true, delay);
         Motion.Move(_stretch, ScaleTransform.ScaleXProperty, 1, 540, folder ? .14 : .78, delay);
         Motion.Move(_stretch, ScaleTransform.ScaleYProperty, 1, 590, folder ? .36 : .70, delay);
         Motion.Move(_offset, TranslateTransform.XProperty, 0, 480, (pivot - .5) * 24, delay);
@@ -124,6 +125,7 @@ internal sealed class GlassWindow : Window
         if (_dismissing || !_shown) return;
         _dismissing = true;
         IsHitTestVisible = false;
+        _surface.Form(false);
         Motion.Move(_stretch, ScaleTransform.ScaleXProperty, .2, 235, spring: false);
         Motion.Move(_stretch, ScaleTransform.ScaleYProperty, .48, 235, spring: false);
         Motion.Move(_offset, TranslateTransform.XProperty, (_pivot - .5) * 24, 210, spring: false);

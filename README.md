@@ -1,21 +1,21 @@
 # Lyra M
 
-**v0.0.0-alpha.2** · Windows 桌面唱片机与应用夹
+**v0.0.0-alpha.3** · Windows 桌面唱片机与应用夹
 
-启动后，桌面右侧直接显示一台唱片机和一块应用区。两个组件可以分开移动，关闭程序后会记住位置和大小。
+启动后，桌面右侧直接显示一台唱片机和一块应用区。两个组件可以分开移动，关闭程序后会记住位置、大小和玻璃通透度。
 
 ## 运行
 
 使用 Windows 10 2004 或更高版本的 x64 系统，并安装 [.NET 10 桌面运行时（x64）](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)。
 
-在 [GitHub 预发行版](https://github.com/YiZhiCRH380AL/lyra-desktop/releases/tag/v0.0.0-alpha.2) 下载 `Lyra-M-v0.0.0-alpha.2-win-x64.zip`，完整解压，然后双击 `Lyra.exe`。请将 DLL 和 JSON 文件留在同一目录。
+在 [GitHub 预发行版](https://github.com/YiZhiCRH380AL/lyra-desktop/releases/tag/v0.0.0-alpha.3) 下载 `Lyra-M-v0.0.0-alpha.3-win-x64.zip`，完整解压，然后双击 `Lyra.exe`。请将 DLL 和 JSON 文件留在同一目录。
 
 ## 使用
 
 | 操作 | 效果 |
 | --- | --- |
 | 拖动唱片机或应用区的空白处 | 移动对应的组件 |
-| 右键单击系统托盘中的 Lyra 图标 | 分别调整大小（70% 至 150%）或退出 |
+| 右键单击系统托盘中的 Lyra 图标 | 切换玻璃通透度、分别调整大小（70% 至 150%）或退出 |
 | 将程序或快捷方式拖到应用区空白处 | 新建一个文件夹，一次拖入多个应用会归为一组 |
 | 将应用拖到文件夹图标或展开区域 | 添加到现有文件夹 |
 | 单击文件夹 | 在可用空间较宽的一侧展开。左右都放不下时改在上方或下方显示 |
@@ -34,11 +34,23 @@
 
 没有可用的播放元数据时，Lyra 每隔约 4.5 秒检查一次默认音频设备上的活动会话，尝试解析网易云音乐、QQ 音乐、酷狗、酷我、Spotify 等已知客户端的窗口标题。此方式受客户端版本、标题格式和输出设备限制，可能缺少信息或无法识别。没有封面时显示内置的山景图。Lyra 不录音，也不向外部服务查询曲目。
 
-## 玻璃与本地数据
+## 调整玻璃通透度
 
-玻璃从缓存的系统壁纸中取样。HLSL 着色器让玻璃中心柔和，保留边缘细节，沿弧面折射背景并产生轻微色散。高光会随指针方向变化，点击会产生向外扩散的波纹。光学模型改写自 MIT 许可的 [retro7/liquid-glass-windows](https://github.com/retro7/liquid-glass-windows)，许可文本在 `THIRD-PARTY-NOTICES.txt`。
+右键单击托盘里的 Lyra 图标，打开「玻璃通透度」。切换时两个组件和应用夹会一起更新，选择会自动保存。
 
-完整效果需要 WPF 渲染层级 2 和 Pixel Shader 3.0，其他环境使用简化玻璃。关闭 Windows 动画效果会停用过渡动画与唱片旋转。Lyra 不采集其他窗口的内容，也无法映射动态壁纸的逐帧变化。位置、缩放和文件夹保存在 `%LOCALAPPDATA%\Lyra\widgets.json`，不保存播放历史。
+| 档位 | 效果 |
+| --- | --- |
+| 极透 | 最大限度保留玻璃下面的桌面细节，折射集中在边缘 |
+| 清透（默认） | 保留壁纸原色，中心轻微柔化，边缘带方向性高光 |
+| 柔光 | 加强壁纸散射，适合纹理较密的背景 |
+
+玻璃中央直接透出下方内容，阴影只落在外侧。歌名、作者、应用和文件夹名称会根据各自下方的壁纸亮度切换深浅文字。完整效果需要 WPF 渲染层级 2 和 Pixel Shader 3.0，其他环境使用简化玻璃。关闭 Windows 动画效果会停用过渡动画和唱片旋转。
+
+### 实现与隐私
+
+Lyra 通过 Windows 透明窗口显示后面的内容。边缘折射与文字明暗根据缓存的系统壁纸计算。其他窗口、动态壁纸可以透过玻璃看到，但不参与实时折射或文字颜色计算。Lyra 不截屏。桌面布局和玻璃偏好保存在 `%LOCALAPPDATA%\Lyra\widgets.json`，不保存播放历史。
+
+材质设计参考 Apple 的 [Meet Liquid Glass](https://developer.apple.com/videos/play/wwdc2025/219/)。光学模型改写自 MIT 许可的 [retro7/liquid-glass-windows](https://github.com/retro7/liquid-glass-windows)，许可文本在 `THIRD-PARTY-NOTICES.txt`。
 
 ## 构建
 
