@@ -144,9 +144,9 @@
 
                 <Grid Grid.Column="2">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="212"/>
+                        <RowDefinition Height="244"/>
                         <RowDefinition Height="16"/>
-                        <RowDefinition Height="160"/>
+                        <RowDefinition Height="128"/>
                         <RowDefinition Height="16"/>
                         <RowDefinition Height="132"/>
                     </Grid.RowDefinitions>
@@ -167,7 +167,9 @@
                                     <ColumnDefinition Width="33"/><ColumnDefinition Width="76"/>
                                     <ColumnDefinition/><ColumnDefinition Width="62"/>
                                 </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                <Path Grid.Row="3" Style="{StaticResource LineIcon}" Data="M5,3 H17 Q19,3 19,5 V14 L14,19 H5 Q3,19 3,17 V5 Q3,3 5,3 Z M14,19 V14 H19 M7,8 H15 M7,12 H11"/>
+                                <TextBlock Grid.Column="1" Grid.Row="3" Text="备忘录" VerticalAlignment="Center"/>
                                 <Path Style="{StaticResource LineIcon}" Data="M20,11 A9,9 0 1 1 2,11 A9,9 0 1 1 20,11 M14,11 A3,3 0 1 1 8,11 A3,3 0 1 1 14,11 M5.5,10 Q6,6.6 9,5.6"/>
                                 <Path Grid.Row="1" Style="{StaticResource LineIcon}" Data="M2,6 Q2,4 4,4 H8 L10.5,6.5 H18 Q20,6.5 20,8.5 V16 Q20,18 18,18 H4 Q2,18 2,16 Z M2,9 H20"/>
                                 <Path Grid.Row="2" Style="{StaticResource LineIcon}" Data="M2,9 Q2,6 5,6 H17 Q20,6 20,9 V13 Q20,16 17,16 H5 Q2,16 2,13 Z M7,10 V12 M11,10 V12 M15,10 V12"/>
@@ -177,18 +179,31 @@
                                 <Slider x:Name="RecordSize" Grid.Column="2" Style="{StaticResource SizeSlider}" AutomationProperties.Name="唱片机大小"/>
                                 <Slider x:Name="ShelfSize" Grid.Row="1" Grid.Column="2" Style="{StaticResource SizeSlider}" AutomationProperties.Name="应用区大小"/>
                                 <Slider x:Name="DockSize" Grid.Row="2" Grid.Column="2" Style="{StaticResource SizeSlider}" AutomationProperties.Name="Dock 大小"/>
+                                <Slider x:Name="MemoSize" Grid.Row="3" Grid.Column="2" Style="{StaticResource SizeSlider}" AutomationProperties.Name="备忘录大小"/>
+                                <TextBlock x:Name="MemoValue" Grid.Column="3" Grid.Row="3" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="RecordValue" Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="ShelfValue" Grid.Column="3" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="DockValue" Grid.Column="3" Grid.Row="2" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                             </Grid>
                         </Grid>
                     </ContentControl>
-                    <ContentControl Grid.Row="2" Style="{StaticResource Panel}">
+                    <ContentControl Grid.Row="2" Style="{StaticResource Panel}" Padding="22,4">
                         <Grid>
-                            <Grid.RowDefinitions><RowDefinition Height="26"/><RowDefinition Height="12"/><RowDefinition/></Grid.RowDefinitions>
-                            <TextBlock Style="{StaticResource Heading}" Text="系统任务栏"/>
-                            <TextBlock x:Name="TaskbarHint" Style="{StaticResource Hint}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                            <UniformGrid Grid.Row="2" x:Name="Materials" Rows="1" Margin="-5,0"/>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="33"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="1"/><RowDefinition/></Grid.RowDefinitions>
+                            <Path Style="{StaticResource LineIcon}" Data="M4,16 L5,12 15,2 19,6 9,16 4,17 Z M13,4 L17,8 M12,19 H20"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="桌面备忘录"/>
+                                <TextBlock Style="{StaticResource Hint}" Text="直接输入，自动保存到本机"/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="2" x:Name="MemoVisible" AutomationProperties.Name="桌面备忘录" Style="{StaticResource Switch}"/>
+                            <Border Grid.Row="1" Grid.ColumnSpan="3" Background="#15FFFFFF"/>
+                            <Path Grid.Row="2" Style="{StaticResource LineIcon}" Data="M2,10 V12 M6,6 V16 M10,2 V20 M14,7 V15 M18,5 V17 M21,10 V12"/>
+                            <StackPanel Grid.Row="2" Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="唱片律动"/>
+                                <TextBlock Style="{StaticResource Hint}" Text="跟随默认输出设备的低频节奏，音频仅在本机处理"/>
+                            </StackPanel>
+                            <CheckBox Grid.Row="2" Grid.Column="2" x:Name="Beat" AutomationProperties.Name="唱片律动" Style="{StaticResource Switch}"/>
                         </Grid>
                     </ContentControl>
                     <ContentControl Grid.Row="4" Style="{StaticResource Panel}" Padding="22,4">

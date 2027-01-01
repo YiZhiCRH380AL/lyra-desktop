@@ -41,12 +41,13 @@ internal sealed class GlassWindow : Window
         _placement = placement;
         _scale = Math.Clamp(placement?.Scale ?? scale, .65, 1.5);
         // Keep the controls named for assistive technology without publishing
-        // three identical window titles to the shell.
+        // identical window titles to the shell.
         System.Windows.Automation.AutomationProperties.SetName(this, content switch
         {
             Turntable => "Lyra 唱片机",
             Library => "Lyra 应用夹",
             Dock => "Lyra Dock",
+            MemoPad => "Lyra 备忘录",
             _ => "Lyra 文件夹"
         });
         WindowStyle = WindowStyle.None;
@@ -190,6 +191,15 @@ internal sealed class GlassWindow : Window
 
     private void BeginDrag(object sender, MouseButtonEventArgs e)
     {
+        // Text selection and caret placement belong to the editor.
+        if (e.OriginalSource is DependencyObject node)
+        {
+            while (node is Visual && node != this)
+            {
+                if (node is TextBox) return;
+                node = VisualTreeHelper.GetParent(node);
+            }
+        }
         if (e.Handled || e.ButtonState != MouseButtonState.Pressed || !CaptureMouse()) return;
         Moving?.Invoke();
         _dragging = true;

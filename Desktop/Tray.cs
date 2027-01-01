@@ -5,15 +5,16 @@ namespace Lyra;
 internal sealed class Tray
 {
     private readonly Dispatcher _ui;
-    private readonly Action _openSettings, _quit;
+    private readonly Action _openSettings, _toggleMemo, _quit;
     private volatile Forms.ContextMenuStrip? _menu;
     private Forms.NotifyIcon? _icon;
     private volatile bool _closed;
 
-    public Tray(Action openSettings, Action quit)
+    public Tray(Action openSettings, Action toggleMemo, Action quit)
     {
         _ui = Dispatcher.CurrentDispatcher;
         _openSettings = openSettings;
+        _toggleMemo = toggleMemo;
         _quit = quit;
         var worker = new Thread(Run) { IsBackground = true, Name = "Lyra · Tray" };
         worker.SetApartmentState(ApartmentState.STA);
@@ -47,6 +48,7 @@ internal sealed class Tray
     private void Populate(Forms.ContextMenuStrip menu)
     {
         menu.Items.Add("打开设置", null, (_, _) => _ui.InvokeAsync(_openSettings));
+        menu.Items.Add("显示/隐藏备忘录", null, (_, _) => _ui.InvokeAsync(_toggleMemo));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出 Lyra", null, (_, _) =>
         {

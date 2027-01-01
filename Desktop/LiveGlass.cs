@@ -17,7 +17,6 @@ internal sealed class LiveGlass(GlassWindow host, LiquidSurface surface)
     private static readonly HashSet<LiveGlass> Windows = [];
     private static bool _warned;
     private static nint[] _excluded = [];
-    internal static nint[] Handles => _excluded;
     private int _unchanged;
 
     public void Attach(nint hwnd)
@@ -74,6 +73,12 @@ internal sealed class LiveGlass(GlassWindow host, LiquidSurface surface)
     public void Wake(bool reset = false, bool layout = true)
     {
         if (_closed || _source == null) return;
+        if (!host.IsVisible)
+        {
+            Rendering(false);
+            _idle.Stop();
+            return;
+        }
         if (reset) _target = default;
         if (layout) _movingUntil = Environment.TickCount64 + 790;
         _activeUntil = Environment.TickCount64 + 620;

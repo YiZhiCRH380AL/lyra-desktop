@@ -29,11 +29,14 @@ internal sealed class Preferences
     public Placement Record { get; set; } = new();
     public Placement Shelf { get; set; } = new();
     public Placement Dock { get; set; } = new();
+    public Placement Memo { get; set; } = new();
+    public string MemoText { get; set; } = "";
+    public bool ShowMemo { get; set; } = true;
+    public bool Rhythm { get; set; } = true;
     public GlassFinish Finish { get; set; } = GlassFinish.Clear;
     public int LayoutVersion { get; set; }
     public bool AlwaysOnTop { get; set; }
     public bool LiveGlass { get; set; } = true;
-    public TaskbarMaterial Taskbar { get; set; }
     public List<string> DockItems { get; set; } = [Launcher.Edge, Launcher.Explorer];
     public event Action? FinishChanged;
     public event Action? AlwaysOnTopChanged;
@@ -77,6 +80,8 @@ internal sealed class Preferences
                 saved.Folders.All(g => g?.Name != null && g.Items != null && g.Items.All(i => !string.IsNullOrWhiteSpace(i))))
             {
                 saved.Dock ??= new();
+                saved.Memo ??= new();
+                saved.MemoText ??= "";
                 saved.DockItems ??= [Launcher.Edge, Launcher.Explorer];
                 saved.DockItems.RemoveAll(string.IsNullOrWhiteSpace);
                 return saved;
@@ -86,17 +91,19 @@ internal sealed class Preferences
         return new();
     }
 
-    public void Save()
+    public bool Save()
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FileName)!);
             File.WriteAllText(FileName + ".tmp", JsonSerializer.Serialize(this, LayoutJson.Default.Preferences));
             File.Move(FileName + ".tmp", FileName, true);
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            App.Notify("未能保存桌面布局，请检查本地应用数据目录的写入权限。");
+            App.Notify("未能保存设置或备忘录，请检查本地应用数据目录的写入权限。");
+            return false;
         }
     }
 }

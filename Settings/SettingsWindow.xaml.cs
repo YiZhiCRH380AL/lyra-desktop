@@ -1,6 +1,4 @@
 using System.Reflection;
-using System.Windows.Automation;
-using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 
 namespace Lyra;
@@ -8,23 +6,13 @@ namespace Lyra;
 internal partial class SettingsWindow : Window
 {
     private static readonly int[] Percentages = [70, 85, 100, 115, 130, 150];
-    private static readonly (TaskbarMaterial Mode, string Name, string Hint)[] Options =
-    [
-        (TaskbarMaterial.System, "默认", "沿用 Windows 外观"),
-        (TaskbarMaterial.LiquidGlass, "液态玻璃", "圆角玻璃与边缘高光"),
-        (TaskbarMaterial.Frosted, "毛玻璃", "模糊任务栏后的画面"),
-        (TaskbarMaterial.Acrylic, "亚克力", "模糊并叠加主题底色"),
-        (TaskbarMaterial.Transparent, "透明", "保留通知区的对比底色"),
-        (TaskbarMaterial.Hidden, "隐藏", "移到屏幕边缘可唤回任务栏")
-    ];
     private readonly GlassEffect? _glass;
-    private readonly TaskbarStyler _taskbar;
     private readonly DispatcherTimer _notice = new() { Interval = TimeSpan.FromSeconds(6) };
 
-    public SettingsWindow(GlassWindow player, GlassWindow shelf, GlassWindow dock, TaskbarStyler taskbar)
+    public SettingsWindow(GlassWindow player, GlassWindow shelf, GlassWindow dock,
+        GlassWindow memo, Action toggleMemo, Action updateRhythm)
     {
         InitializeComponent();
-        _taskbar = taskbar;
         // Fit shorter work areas and high scaling without cutting off controls.
         var area = SystemParameters.WorkArea;
         double fit = Math.Min(1, Math.Min(area.Width / Width, area.Height / Height));
@@ -62,7 +50,6 @@ internal partial class SettingsWindow : Window
         {
             App.State.ChangeLiveGlass(enabled);
             UpdateLens(true);
-            ReflectTaskbar();
         });
         WireSwitch(Pin, () => App.State.AlwaysOnTop, enabled =>
         {
@@ -82,30 +69,16 @@ internal partial class SettingsWindow : Window
             Motion.Rise(ShelfValue, 4);
         };
 
-        foreach (var (mode, name, hint) in Options)
+        BindSize(MemoSize, MemoValue, memo);
+        WireSwitch(MemoVisible, () => App.State.ShowMemo, _ => toggleMemo());
+        UpdateMemoState(App.State.ShowMemo);
+        WireSwitch(Beat, () => App.State.Rhythm, enabled =>
         {
-            var button = new RadioButton
-            {
-                Style = (Style)FindResource("Choice"), Tag = mode, ToolTip = hint,
-                Content = MaterialSample(mode, name)
-            };
-            AutomationProperties.SetName(button, name);
-            button.Checked += (_, _) =>
-            {
-                if (App.State.Taskbar == mode) return;
-                taskbar.Select(mode);
-                // Windows may decline auto-hide and keep the previous mode.
-                ReflectTaskbar();
-            };
-            Materials.Children.Add(button);
-        }
-        ReflectTaskbar();
-        taskbar.SelectionChanged += ReflectTaskbar;
-        Closed += (_, _) =>
-        {
-            _notice.Stop();
-            taskbar.SelectionChanged -= ReflectTaskbar;
-        };
+            App.State.Rhythm = enabled;
+            updateRhythm();
+            App.State.Save();
+        });
+        Closed += (_, _) => _notice.Stop();
     }
 
     public void ShowNotice(string message)
@@ -116,14 +89,11 @@ internal partial class SettingsWindow : Window
         _notice.Start();
     }
 
-    private void ReflectTaskbar()
+    public void UpdateMemoState(bool visible)
     {
-        foreach (RadioButton button in Materials.Children)
-            button.IsChecked = (TaskbarMaterial)button.Tag == App.State.Taskbar;
-        bool material = App.State.Taskbar is not (TaskbarMaterial.System or TaskbarMaterial.Hidden);
-        TaskbarHint.Text = material && SystemParameters.HighContrast ? "高对比度模式下暂停材质"
-            : material && TaskbarStyler.ModernTaskbar && !App.State.LiveGlass ? "开启实时折射以启用兼容显示"
-            : Options.First(o => o.Mode == App.State.Taskbar).Hint;
+        MemoVisible.IsChecked = visible;
+        MemoSize.IsEnabled = visible;
+        MemoSize.Opacity = MemoValue.Opacity = visible ? 1 : .4;
     }
 
     private static void WireSwitch(CheckBox control, Func<bool> read, Action<bool> apply)
@@ -200,55 +170,6 @@ internal partial class SettingsWindow : Window
         }
         // Give the small preview enough contrast to distinguish the finishes.
         Motion.Fade(Gloss, .38 + diffusion * 1.3, animate ? 220 : 0);
-    }
-
-    private StackPanel MaterialSample(TaskbarMaterial mode, string title)
-    {
-        var sample = new Grid
-        {
-            Width = 54, Height = 37, Clip = new RectangleGeometry(new Rect(0, 0, 54, 37), 6, 6)
-        };
-        var silk = (ImageSource)FindResource("Silk");
-        sample.Children.Add(new Image { Source = silk, Stretch = Stretch.Fill });
-        if (mode != TaskbarMaterial.Hidden)
-        {
-            var bar = new Border
-            {
-                Height = 14, VerticalAlignment = VerticalAlignment.Bottom,
-                Background = mode switch
-                {
-                    TaskbarMaterial.System => Design.Brush("#FF36373A"),
-                    TaskbarMaterial.Acrylic => Design.Brush("#CF849C9B"),
-                    TaskbarMaterial.Frosted => Design.Brush("#55EBFFFC"),
-                    TaskbarMaterial.LiquidGlass => Design.Brush("#2FFFFFFF"),
-                    _ => Brushes.Transparent
-                }
-            };
-            if (mode == TaskbarMaterial.LiquidGlass)
-            {
-                bar.CornerRadius = new(6);
-                bar.BorderThickness = new(1);
-                bar.BorderBrush = Design.Brush("#B2FFFFFF");
-                bar.Margin = new(2, 0, 2, 2);
-            }
-            if (mode is TaskbarMaterial.Frosted or TaskbarMaterial.Acrylic)
-                sample.Children.Add(new Image
-                {
-                    Source = silk, Stretch = Stretch.Fill, Effect = new BlurEffect { Radius = 7 },
-                    Clip = new RectangleGeometry(new Rect(0, 23, 54, 14))
-                });
-            var icons = new StackPanel { Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            for (int i = 0; i < 4; i++)
-                icons.Children.Add(new Border { Background = Brushes.White, Width = 4, Height = 4,
-                    Margin = new(1.5, 0, 1.5, 0), CornerRadius = new(1) });
-            bar.Child = icons;
-            sample.Children.Add(bar);
-        }
-        else sample.Children.Add(new Border { Height = 2, Width = 21, Background = Brushes.White,
-            CornerRadius = new(1), VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, 2) });
-        return new StackPanel { Children = { sample, new TextBlock
-            { Text = title, TextAlignment = TextAlignment.Center, Margin = new(0, 7, 0, 0), FontSize = 12 } } };
     }
 
     public void ShowTrack(Track track) => Record.ShowTrack(track with { Playing = false });

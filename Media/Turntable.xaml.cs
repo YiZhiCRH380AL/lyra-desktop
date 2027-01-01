@@ -57,6 +57,22 @@ internal partial class Turntable : Canvas
         UpdateMotion(change);
     }
 
+    public void SetRhythm(double strength)
+    {
+        if (!_playing || !IsVisible || !Motion.Enabled) return;
+        double expansion = 1 + .112 * strength;
+        Motion.Move(Wave, ScaleTransform.ScaleXProperty, expansion, 370, 1, spring: false);
+        Motion.Move(Wave, ScaleTransform.ScaleYProperty, expansion, 370, 1, spring: false);
+        Motion.Fade(Pulse, 0, 420, strength);
+        double peak = 1 + .032 * strength;
+        var recoil = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+        recoil.KeyFrames.Add(new LinearDoubleKeyFrame(peak, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(44))));
+        recoil.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(260)),
+            new CubicEase { EasingMode = EasingMode.EaseOut }));
+        BeatScale.BeginAnimation(ScaleTransform.ScaleXProperty, recoil);
+        BeatScale.BeginAnimation(ScaleTransform.ScaleYProperty, recoil);
+    }
+
     private void Unveil()
     {
         if (!Motion.Enabled) return;
