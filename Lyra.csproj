@@ -8,8 +8,8 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <ApplicationIcon>Assets\Lyra.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.0-Release.1</Version>
-    <FileVersion>1.0.0.1</FileVersion>
+    <Version>1.0.0-Release.2</Version>
+    <FileVersion>1.0.0.2</FileVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TieredCompilation>false</TieredCompilation>
     <Product>Lyra</Product>

@@ -1,14 +1,16 @@
 # Lyra M
 
-**v1.0.0-Release.1** · Windows 桌面唱片机、应用夹与 Dock
+**v1.0.0-Release.2** · Windows 桌面唱片机、应用夹与 Dock
 
 启动后，桌面显示唱片机、右侧竖向应用夹和底部横向 Dock。三个组件可以分开移动，关闭程序后会记住位置、大小和玻璃通透度。
+
+桌面组件和展开的文件夹使用 Windows 工具窗口样式，不在任务栏、Alt+Tab 或 Win+Tab 中分别显示。右键系统托盘中的 Lyra 图标即可调整设置或退出。任务管理器中仍可看到 Lyra 进程。
 
 ## 运行
 
 使用 Windows 10 2004 或更高版本的 x64 系统，并安装 [.NET 10 桌面运行时（x64）](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)。
 
-在 [GitHub 正式版](https://github.com/YiZhiCRH380AL/lyra-desktop/releases/tag/v1.0.0-Release.1) 下载 `Lyra-M-v1.0.0-Release.1-win-x64.zip`，完整解压，然后双击 `Lyra.exe`。请将 DLL 和 JSON 文件留在同一目录。
+在 [GitHub 正式版](https://github.com/YiZhiCRH380AL/lyra-desktop/releases/tag/v1.0.0-Release.2) 下载 `Lyra-M-v1.0.0-Release.2-win-x64.zip`，完整解压，然后双击 `Lyra.exe`。请将 DLL 和 JSON 文件留在同一目录。
 
 **实时折射默认开启。** Lyra 在本机读取组件附近的屏幕像素，画面仅在内存中处理。截取或录制整个显示器时可以保留实时折射。只录制单个应用窗口时，录屏工具通常不会包含其他窗口中的桌面组件。若要停止取样，请右键托盘图标，取消勾选「实时折射」。重启后会保留选择。
 

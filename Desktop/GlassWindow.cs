@@ -9,6 +9,9 @@ namespace Lyra;
 internal sealed class GlassWindow : Window
 {
     private const int Pad = 28;
+    private const int ExtendedStyle = -20;
+    private const int ToolWindow = 0x00000080; // WS_EX_TOOLWINDOW
+    private const int AppWindow = 0x00040000;  // WS_EX_APPWINDOW
     private readonly LiquidSurface _surface;
     private readonly Placement? _placement;
     private readonly Viewbox _frame;
@@ -37,7 +40,15 @@ internal sealed class GlassWindow : Window
         _height = height;
         _placement = placement;
         _scale = Math.Clamp(placement?.Scale ?? scale, .65, 1.5);
-        Title = "Lyra";
+        // Keep the controls named for assistive technology without publishing
+        // three identical window titles to the shell.
+        System.Windows.Automation.AutomationProperties.SetName(this, content switch
+        {
+            Turntable => "Lyra 唱片机",
+            Library => "Lyra 应用夹",
+            Dock => "Lyra Dock",
+            _ => "Lyra 文件夹"
+        });
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         AllowsTransparency = true;
@@ -55,7 +66,16 @@ internal sealed class GlassWindow : Window
         _frame.RenderTransform = new TransformGroup { Children = { _stretch, _tilt, _offset } };
         Content = _frame;
         _glass = new LiveGlass(this, _surface);
-        SourceInitialized += (_, _) => _glass.Attach(Hwnd);
+        SourceInitialized += (_, _) =>
+        {
+            // ShowInTaskbar hides the taskbar button. Mark the HWND as a tool
+            // window before first show so it stays out of the shell switchers.
+            // Keep activation available for keyboard input and folder renaming.
+            var hwnd = Hwnd;
+            int style = GetWindowLongW(hwnd, ExtendedStyle);
+            SetWindowLongW(hwnd, ExtendedStyle, (style | ToolWindow) & ~AppWindow);
+            _glass.Attach(hwnd);
+        };
         LocationChanged += (_, _) => _glass.Wake();
         SizeChanged += (_, _) => _glass.Wake();
         DpiChanged += (_, _) => _glass.Wake(true);
@@ -353,6 +373,10 @@ internal sealed class GlassWindow : Window
 
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(nint hwnd, out NativeRect rect);
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern int GetWindowLongW(nint hwnd, int index);
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern int SetWindowLongW(nint hwnd, int index, int value);
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
 }
