@@ -9,7 +9,8 @@ internal sealed class Tile : Border
     private readonly Border _highlight;
     private bool _receiving;
 
-    public Tile(FrameworkElement icon, string text, double width, double height, Action select)
+    public Tile(FrameworkElement icon, string text, double width, double height,
+        Action select, bool showLabel = true)
     {
         _folder = icon as LiquidSurface;
         Width = width;
@@ -20,13 +21,18 @@ internal sealed class Tile : Border
         icon.RenderTransformOrigin = new(.5, .64);
         icon.RenderTransform = new TransformGroup { Children = { _scale, _angle, _lift } };
         ToolTip = text;
-        ToolTipService.SetInitialShowDelay(this, 900);
+        ToolTipService.SetInitialShowDelay(this, showLabel ? 900 : 360);
+        if (!showLabel) ToolTipService.SetPlacement(this, System.Windows.Controls.Primitives.PlacementMode.Top);
+        System.Windows.Automation.AutomationProperties.SetName(this, text);
         var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(icon);
-        var caption = Design.Label(text, 12.5);
-        GlassInk.Attach(caption);
-        caption.Margin = new(4, 6, 4, 0);
-        panel.Children.Add(caption);
+        if (showLabel)
+        {
+            var caption = Design.Label(text, 12.5);
+            GlassInk.Attach(caption);
+            caption.Margin = new(4, 6, 4, 0);
+            panel.Children.Add(caption);
+        }
         _highlight = new Border
         {
             Background = Design.Gradient(1.34, ("#66FFFFFF", 0), ("#26E2F7FF", 1)),
@@ -128,14 +134,15 @@ internal sealed class Tile : Border
     public static FrameworkElement FolderIcon(AppGroup group)
     {
         int columns = group.Items.Count <= 4 ? 2 : 3;
-        double cell = 57d / columns;
+        const int side = 60, inner = 48;
+        double cell = (double)inner / columns;
         var panel = new WrapPanel
         {
-            Width = 57, Height = 57, HorizontalAlignment = HorizontalAlignment.Center,
+            Width = inner, Height = inner, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, ItemWidth = cell, ItemHeight = cell
         };
         foreach (var item in group.Items.Take(columns * columns))
             panel.Children.Add(Launcher.Icon(item, cell - 2.4));
-        return new LiquidSurface(71, 71, 24, panel, small: true);
+        return new LiquidSurface(side, side, 20, panel, small: true);
     }
 }

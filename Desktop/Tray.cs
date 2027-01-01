@@ -5,17 +5,18 @@ namespace Lyra;
 internal sealed class Tray
 {
     private readonly Dispatcher _ui;
-    private readonly GlassWindow _record, _library;
+    private readonly GlassWindow _record, _library, _dock;
     private readonly Action _quit;
     private volatile Forms.ContextMenuStrip? _menu;
     private Forms.NotifyIcon? _icon;
     private volatile bool _closed;
 
-    public Tray(GlassWindow record, GlassWindow library, Action quit)
+    public Tray(GlassWindow record, GlassWindow library, GlassWindow dock, Action quit)
     {
         _ui = Dispatcher.CurrentDispatcher;
         _record = record;
         _library = library;
+        _dock = dock;
         _quit = quit;
         var worker = new Thread(Run) { IsBackground = true, Name = "Lyra · Tray" };
         worker.SetApartmentState(ApartmentState.STA);
@@ -26,8 +27,10 @@ internal sealed class Tray
     {
         using var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(Finishes());
+        menu.Items.Add(Topmost());
         menu.Items.Add(Sizes("唱片机大小", _record));
         menu.Items.Add(Sizes("应用区大小", _library));
+        menu.Items.Add(Sizes("Dock 大小", _dock));
         menu.Items.Add("应用区对齐唱片机", null, (_, _) => _ui.InvokeAsync(() => _library.AlignTo(_record)));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出 Lyra", null, (_, _) =>
@@ -66,6 +69,17 @@ internal sealed class Tray
             group.DropDownItems.Add(item);
         }
         return group;
+    }
+
+    private Forms.ToolStripMenuItem Topmost()
+    {
+        var item = new Forms.ToolStripMenuItem("永久置顶") { CheckOnClick = true, Checked = App.State.AlwaysOnTop };
+        item.Click += (_, _) =>
+        {
+            bool value = item.Checked;
+            _ui.InvokeAsync(() => App.State.ChangeAlwaysOnTop(value));
+        };
+        return item;
     }
 
     private Forms.ToolStripMenuItem Sizes(string title, GlassWindow widget)

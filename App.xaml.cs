@@ -10,7 +10,7 @@ public partial class App : Application
     private readonly Mutex _instance = new(false, @"Local\Lyra.M.Widgets");
     private Tray? _tray;
     private NowPlaying? _media;
-    private GlassWindow? _player, _shelf;
+    private GlassWindow? _player, _shelf, _dock;
     private Library? _library;
     private bool _quitting, _ownsInstance;
 
@@ -25,29 +25,34 @@ public partial class App : Application
         var area = Forms.Screen.PrimaryScreen!.WorkingArea;
         double dpi = GetDpiForSystem() / 96d;
         int Px(double dips) => (int)Math.Round(dips * dpi);
-        if (State.Record.X == null && State.Shelf.X == null)
+        MigrateLayout();
+        if (State.Record.X == null && State.Shelf.X == null && State.Dock.X == null)
         {
-            double fit = area.Height >= Px(600) ? 1 : area.Height >= Px(490) ? .85 : .70;
-            State.Record.Scale = State.Shelf.Scale = fit;
+            double fit = area.Height >= Px(650) ? 1 : area.Height >= Px(540) ? .85 : .70;
+            State.Record.Scale = State.Shelf.Scale = State.Dock.Scale = fit;
         }
-        MigrateAlignedShelf();
         var turntable = new Turntable();
         _library = new();
-        _player = new GlassWindow(Library.PanelWidth, Library.PanelWidth, turntable, State.Record);
+        _player = new GlassWindow(300, 300, turntable, State.Record);
         _shelf = new GlassWindow(Library.PanelWidth, Library.PanelHeight, _library, State.Shelf);
+        _dock = new GlassWindow(Dock.PanelWidth, Dock.PanelHeight, new Dock(), State.Dock);
         MainWindow = _player;
         _player.Moving += _library.CloseFolder;
         _shelf.Moving += _library.CloseFolder;
+        _dock.Moving += _library.CloseFolder;
         _player.Closed += (_, _) => RequestQuit();
         _shelf.Closed += (_, _) => RequestQuit();
+        _dock.Closed += (_, _) => RequestQuit();
 
         double size = State.Record.Scale;
-        int y = area.Top + Math.Clamp((area.Height - Px(560 * size)) / 2, 0, Px(82));
-        int left = area.Right - Px(44 + Library.PanelWidth * size);
-        _player.ShowWidget(new PixelPoint(left, y));
-        _shelf.ShowWidget(new PixelPoint(left, y + Px((Library.PanelWidth + 22) * size)), delay: 95);
+        int top = area.Top + Math.Max(0, (area.Height - Px(Library.PanelHeight * size)) / 2);
+        int left = area.Right - Px(44 + (300 + 18 + Library.PanelWidth) * size);
+        _player.ShowWidget(new PixelPoint(left, top + Px((Library.PanelHeight - 300) * size / 2)));
+        _shelf.ShowWidget(default, delay: 95, beside: _player);
+        _dock.ShowWidget(new PixelPoint(area.Left + (area.Width - Px(Dock.PanelWidth * State.Dock.Scale)) / 2,
+            area.Bottom - Px(32 + Dock.PanelHeight * State.Dock.Scale)), delay: 150);
 
-        _tray = new(_player, _shelf, Quit);
+        _tray = new(_player, _shelf, _dock, Quit);
         _media = new(track => Dispatcher.InvokeAsync(() => turntable.ShowTrack(track)));
         _media.Start();
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -56,22 +61,15 @@ public partial class App : Application
 
     internal static void Notify(string text) => (Current as App)?._tray?.Notify(text);
 
-    private static void MigrateAlignedShelf()
+    private static void MigrateLayout()
     {
-        if (State.LayoutVersion >= 1) return;
-        State.LayoutVersion = 1;
-        // Older shelves were 44 DIPs wider. Only migrate a vertical stack,
-        // leaving side-by-side and separate-monitor layouts where they were.
-        if (State.Record is { X: int x, Y: int y } && State.Shelf is { X: int sx, Y: int sy })
-        {
-            var display = Forms.Screen.FromPoint(new PixelPoint(x, y));
-            if (display.Bounds.Contains(sx, sy) && Math.Abs(sx - x) < Math.Abs(sy - y))
-            {
-                State.Shelf.X = x;
-                State.Shelf.Scale = State.Record.Scale;
-            }
-        }
-        State.Save();
+        // Only reflow the old horizontal shelf. ShowWidget saves its new
+        // position once, then later launches honour manual dragging.
+        if (State.LayoutVersion >= 2) return;
+        State.LayoutVersion = 2;
+        State.Shelf.X = State.Shelf.Y = null;
+        State.Shelf.Scale = State.Record.Scale;
+        State.Dock.Scale = State.Record.Scale;
     }
 
     private void OnDisplayChanged(object? sender, EventArgs e) => RefreshDesktop(true);
@@ -93,9 +91,11 @@ public partial class App : Application
                 _library?.CloseFolder();
                 _player?.Constrain();
                 _shelf?.Constrain();
+                _dock?.Constrain();
             }
             _player?.RefreshGlass(true);
             _shelf?.RefreshGlass(true);
+            _dock?.RefreshGlass(true);
             _library?.RefreshGlass();
         });
     }

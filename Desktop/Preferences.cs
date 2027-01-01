@@ -24,15 +24,27 @@ internal sealed class Preferences
 
     public Placement Record { get; set; } = new();
     public Placement Shelf { get; set; } = new();
+    public Placement Dock { get; set; } = new();
     public GlassFinish Finish { get; set; } = GlassFinish.Clear;
     public int LayoutVersion { get; set; }
+    public bool AlwaysOnTop { get; set; }
+    public List<string> DockItems { get; set; } = [Launcher.Edge, Launcher.Explorer];
     public event Action? FinishChanged;
+    public event Action? AlwaysOnTopChanged;
 
     public void ChangeFinish(GlassFinish finish)
     {
         if (finish == Finish) return;
         Finish = finish;
         FinishChanged?.Invoke();
+        Save();
+    }
+
+    public void ChangeAlwaysOnTop(bool value)
+    {
+        if (AlwaysOnTop == value) return;
+        AlwaysOnTop = value;
+        AlwaysOnTopChanged?.Invoke();
         Save();
     }
 
@@ -48,7 +60,12 @@ internal sealed class Preferences
             if (File.Exists(FileName) && JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FileName)) is { } saved &&
                 saved.Record != null && saved.Shelf != null && saved.Folders != null &&
                 saved.Folders.All(g => g?.Name != null && g.Items != null && g.Items.All(i => !string.IsNullOrWhiteSpace(i))))
+            {
+                saved.Dock ??= new();
+                saved.DockItems ??= [Launcher.Edge, Launcher.Explorer];
+                saved.DockItems.RemoveAll(string.IsNullOrWhiteSpace);
                 return saved;
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
         return new();

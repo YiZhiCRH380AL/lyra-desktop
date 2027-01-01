@@ -12,7 +12,8 @@ internal sealed class GlassWindow : Window
     private readonly Placement? _placement;
     private readonly Viewbox _frame;
     private readonly DispatcherTimer _redraw;
-    private readonly int _width, _height;
+    private int _width;
+    private readonly int _height;
     private double _scale;
     private bool _shown, _dismissing, _dragging;
     private readonly ScaleTransform _stretch = new();
@@ -38,11 +39,13 @@ internal sealed class GlassWindow : Window
         Background = Brushes.Transparent;
         ShowInTaskbar = false;
         ShowActivated = placement == null;
+        Topmost = App.State.AlwaysOnTop;
         WindowStartupLocation = WindowStartupLocation.Manual;
         Left = 0;
         Top = 0;
         Opacity = 0;
-        _surface = new LiquidSurface(width, height, placement == null ? 42 : 56, content);
+        double radius = Math.Min(placement == null ? 42 : 56, Math.Min(width, height) * .38);
+        _surface = new LiquidSurface(width, height, radius, content);
         _frame = new Viewbox { Child = _surface, Margin = new(Pad), Stretch = Stretch.Fill };
         _frame.RenderTransform = new TransformGroup { Children = { _stretch, _tilt, _offset } };
         Content = _frame;
@@ -52,7 +55,13 @@ internal sealed class GlassWindow : Window
         SizeChanged += (_, _) => ScheduleRedraw();
         DpiChanged += (_, _) => ScheduleRedraw();
         Loaded += (_, _) => ScheduleRedraw();
-        Closed += (_, _) => { _shown = false; _redraw.Stop(); };
+        Closed += (_, _) =>
+        {
+            _shown = false;
+            _redraw.Stop();
+            App.State.AlwaysOnTopChanged -= ApplyAlwaysOnTop;
+        };
+        App.State.AlwaysOnTopChanged += ApplyAlwaysOnTop;
         if (placement != null)
         {
             MouseLeftButtonDown += BeginDrag;
@@ -62,6 +71,8 @@ internal sealed class GlassWindow : Window
         }
         ApplyScale();
     }
+
+    private void ApplyAlwaysOnTop() => Topmost = App.State.AlwaysOnTop;
 
     public Bounds Pane
     {
@@ -73,12 +84,13 @@ internal sealed class GlassWindow : Window
         }
     }
 
-    public void ShowWidget(PixelPoint initial, int delay = 0)
+    public void ShowWidget(PixelPoint initial, int delay = 0, GlassWindow? beside = null)
     {
-        var origin = _placement is { X: int x, Y: int y } ? new PixelPoint(x, y) : initial;
         Show();
         _shown = true;
-        Position(origin);
+        if (_placement is { X: int x, Y: int y }) Position(new PixelPoint(x, y));
+        else if (beside != null) PlaceBy(beside);
+        else Position(initial);
         Reveal(.5, delay);
     }
 
@@ -184,6 +196,21 @@ internal sealed class GlassWindow : Window
         Position(Pane.Location, Forms.Screen.FromRectangle(Pane).WorkingArea);
     }
 
+    // Grow the dock around its current centre without recreating the window.
+    public bool FitWidth(int width)
+    {
+        if (!_shown || _width == width) return false;
+        var old = Pane;
+        double from = Math.Clamp((double)_width / width, .82, 1.05);
+        _width = width;
+        _surface.SetWidth(width);
+        ApplyScale();
+        Position(new PixelPoint(old.Left + (old.Width - Pixels(width * _scale)) / 2, old.Top),
+            Forms.Screen.FromRectangle(old).WorkingArea);
+        Motion.Move(_stretch, ScaleTransform.ScaleXProperty, 1, 370, from);
+        return true;
+    }
+
     public void ResizeTo(double factor)
     {
         Moving?.Invoke();
@@ -218,20 +245,29 @@ internal sealed class GlassWindow : Window
     {
         if (!_shown || !other._shown) return;
         Moving?.Invoke();
-        var current = Pane;
-        var target = other.Pane;
-        var area = Forms.Screen.FromRectangle(target).WorkingArea;
         _scale = other.Scale;
         ApplyScale();
-        int y = current.Top;
+        PlaceBy(other);
+    }
+
+    private void PlaceBy(GlassWindow other)
+    {
+        var target = other.Pane;
+        var area = Forms.Screen.FromRectangle(target).WorkingArea;
+        int width = other.Pixels(_width * _scale);
         int height = other.Pixels(_height * _scale);
-        if (y < area.Top || y + height > area.Bottom || (y < target.Bottom && y + height > target.Top))
+        int gap = other.Pixels(18 * _scale);
+        int left = target.Left - area.Left, right = area.Right - target.Right;
+        int x = right >= width + gap || right >= left
+            ? target.Right + gap : target.Left - gap - width;
+        int y = target.Top + (target.Height - height) / 2;
+        if (Math.Max(left, right) < width)
         {
-            int gap = other.Pixels(22 * _scale);
-            y = area.Bottom - target.Bottom >= height + gap || area.Bottom - target.Bottom >= target.Top - area.Top
+            x = target.Left + (target.Width - width) / 2;
+            y = area.Bottom - target.Bottom >= target.Top - area.Top
                 ? target.Bottom + gap : target.Top - gap - height;
         }
-        Position(new PixelPoint(target.Left, y), area);
+        Position(new PixelPoint(x, y), area);
     }
 
     private void Position(PixelPoint origin, Bounds? onScreen = null)

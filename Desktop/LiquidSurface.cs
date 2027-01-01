@@ -10,6 +10,9 @@ internal sealed class LiquidSurface : Grid
 {
     private readonly ImageBrush _map = new() { Stretch = Stretch.Fill };
     private readonly GlassEffect? _effect;
+    private readonly Grid _face;
+    private readonly ShapePath? _fallbackRim;
+    private readonly double _radius;
     private readonly Border _image;
     private readonly TranslateTransform _parallax = new();
     private readonly Border _halo;
@@ -25,10 +28,11 @@ internal sealed class LiquidSurface : Grid
         Width = width;
         Height = height;
         _small = small;
+        _radius = radius;
         var shape = GlassContour.Make(width, height, radius);
         _effect = GlassEffect.Create(new Size(width, height), radius, small);
         Children.Add(GlassContour.OuterShadow(shape, small));
-        var face = new Grid { Clip = shape, Background = Brushes.Transparent };
+        var face = _face = new Grid { Clip = shape, Background = Brushes.Transparent };
         Children.Add(face);
         _image = new Border { Background = _map, IsHitTestVisible = false, Opacity = 0 };
         if (_effect != null) _image.Effect = _effect;
@@ -44,7 +48,7 @@ internal sealed class LiquidSurface : Grid
         _halo = new Border { Background = _light, Opacity = 0, IsHitTestVisible = false };
         face.Children.Add(_halo);
         face.Children.Add(new Grid { RenderTransform = _parallax, Children = { content } });
-        if (_effect == null) face.Children.Add(new ShapePath
+        if (_effect == null) face.Children.Add(_fallbackRim = new ShapePath
         {
             Data = shape, StrokeThickness = 1.95,
             Stroke = Design.Gradient(.83, ("#E0FFFFFF", 0), ("#47FFFFFF", .34),
@@ -73,6 +77,18 @@ internal sealed class LiquidSurface : Grid
         PreviewDragOver += (_, e) => Follow(e.GetPosition(this));
         PreviewDrop += (_, e) => { Highlight(false); Ripple(e.GetPosition(this)); };
         AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => ViewChanged?.Invoke()));
+    }
+
+    public void SetWidth(int width)
+    {
+        if (Width == width) return;
+        Width = width;
+        var shape = GlassContour.Make(width, Height, _radius);
+        _face.Clip = shape;
+        Children.RemoveAt(0);
+        Children.Insert(0, GlassContour.OuterShadow(shape, _small));
+        if (_fallbackRim != null) _fallbackRim.Data = shape;
+        _effect?.SetSize(width, Height);
     }
 
     private void FinishChanged() => ApplyFinish(true);

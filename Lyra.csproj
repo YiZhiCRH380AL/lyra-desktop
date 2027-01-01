@@ -8,9 +8,9 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <ApplicationIcon>Assets\Lyra.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.0.0-alpha.4</Version>
+    <Version>0.0.0-alpha.5</Version>
     <Product>Lyra</Product>
-    <Description>Lyra M · 天琴座桌面唱片机与应用夹</Description>
+    <Description>Lyra M · 天琴座桌面唱片机、应用夹与 Dock</Description>
     <PublishDir>$(MSBuildProjectDirectory)\dist\</PublishDir>
     <DebugType Condition="'$(Configuration)'=='Release'">none</DebugType>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

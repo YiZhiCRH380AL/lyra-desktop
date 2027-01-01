@@ -54,6 +54,8 @@ internal sealed class GlassEffect : ShaderEffect
     public void Highlight(bool lit) =>
         Motion.Move(this, HoverProperty, lit ? 1 : 0, lit ? 220 : 410, spring: false);
 
+    public void SetSize(double width, double height) => SetValue(SizeProperty, new Point(width, height));
+
     public void SetDiffusion(double amount, bool animate) =>
         Motion.Move(this, DiffusionProperty, amount, animate ? 330 : 0, spring: false);
 

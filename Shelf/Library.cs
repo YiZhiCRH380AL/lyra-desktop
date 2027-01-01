@@ -2,13 +2,13 @@ namespace Lyra;
 
 internal sealed class Library : Grid
 {
-    public const int PanelWidth = 300, PanelHeight = 238;
-    private const int CellWidth = 88, CellHeight = 104;
+    public const int PanelWidth = 100, PanelHeight = 300;
+    private const int CellWidth = 80, CellHeight = 88;
     private readonly WrapPanel _tiles = new()
     {
         ItemWidth = CellWidth, ItemHeight = CellHeight, HorizontalAlignment = HorizontalAlignment.Center
     };
-    private readonly TextBlock _hint = Design.Label("拖入应用或快捷方式", 15);
+    private readonly TextBlock _hint = Design.Label("拖入应用", 13);
     private readonly ScrollViewer _scroll;
     private GlassWindow? _flyout;
     private AppGroup? _active;
@@ -20,7 +20,8 @@ internal sealed class Library : Grid
         Width = PanelWidth;
         Height = PanelHeight;
         Background = Brushes.Transparent;
-        _scroll = ListView(_tiles, 2 * CellHeight);
+        _scroll = ListView(_tiles, CellHeight * 3);
+        _scroll.ScrollChanged += (_, e) => { if (e.VerticalChange != 0) CloseFolder(); };
         GlassInk.Attach(_hint);
         Children.Add(_scroll);
         Children.Add(_hint);
@@ -86,7 +87,7 @@ internal sealed class Library : Grid
     {
         _hint.Visibility = Groups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _tiles.Children.Clear();
-        _tiles.Width = CellWidth * Math.Clamp(Groups.Count, 1, 3);
+        _tiles.Width = CellWidth;
         foreach (var group in Groups)
         {
             Tile? tile = null;
