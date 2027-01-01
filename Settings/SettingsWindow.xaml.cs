@@ -62,6 +62,7 @@ internal partial class SettingsWindow : Window
         {
             App.State.ChangeLiveGlass(enabled);
             UpdateLens(true);
+            ReflectTaskbar();
         });
         WireSwitch(Pin, () => App.State.AlwaysOnTop, enabled =>
         {
@@ -119,7 +120,10 @@ internal partial class SettingsWindow : Window
     {
         foreach (RadioButton button in Materials.Children)
             button.IsChecked = (TaskbarMaterial)button.Tag == App.State.Taskbar;
-        TaskbarHint.Text = Options.First(o => o.Mode == App.State.Taskbar).Hint;
+        bool material = App.State.Taskbar is not (TaskbarMaterial.System or TaskbarMaterial.Hidden);
+        TaskbarHint.Text = material && SystemParameters.HighContrast ? "高对比度模式下暂停材质"
+            : material && TaskbarStyler.ModernTaskbar && !App.State.LiveGlass ? "开启实时折射以启用兼容显示"
+            : Options.First(o => o.Mode == App.State.Taskbar).Hint;
     }
 
     private static void WireSwitch(CheckBox control, Func<bool> read, Action<bool> apply)

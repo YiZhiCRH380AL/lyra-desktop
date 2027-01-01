@@ -3,7 +3,7 @@ using Bounds = System.Drawing.Rectangle;
 
 namespace Lyra;
 
-internal sealed class Backdrop : IDisposable
+internal sealed class Backdrop(Action<int[], int, int>? alphaMask = null) : IDisposable
 {
     private int[] _front = [], _back = [];
     public Bounds Area { get; private set; }
@@ -19,6 +19,9 @@ internal sealed class Backdrop : IDisposable
         else
             for (int y = 0; y < area.Height; y++)
                 Marshal.Copy(data + (nint)y * stride, _back, y * area.Width, area.Width);
+        // Masks are generated on the sampler thread, before handing off a
+        // frame to WPF. Keep only alpha, never draw a copy of Explorer's icons.
+        alphaMask?.Invoke(_back, area.Width, area.Height);
         return Area == area && _back.AsSpan().SequenceEqual(_front) ? Result.Same : Result.Changed;
     }
 
@@ -27,7 +30,8 @@ internal sealed class Backdrop : IDisposable
     {
         var texture = Texture;
         if (texture == null || area.Size != Area.Size)
-            texture = new WriteableBitmap(area.Width, area.Height, 96, 96, PixelFormats.Bgr32, null);
+            texture = new WriteableBitmap(area.Width, area.Height, 96, 96,
+                alphaMask == null ? PixelFormats.Bgr32 : PixelFormats.Pbgra32, null);
         if (!texture.TryLock(new Duration(TimeSpan.Zero))) return false;
         try
         {

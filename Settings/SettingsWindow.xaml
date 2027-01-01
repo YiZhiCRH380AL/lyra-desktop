@@ -34,7 +34,25 @@
             </Grid.RowDefinitions>
             <Grid Margin="26,0,16,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Image Width="34" Height="34" Source="/Assets/Lyra.ico" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <!-- Draw the mark at display DPI instead of scaling the ICO's 16px first frame. -->
+                    <Viewbox Width="34" Height="34" IsHitTestVisible="False">
+                        <Canvas Width="256" Height="256" UseLayoutRounding="False">
+                            <Rectangle Canvas.Left="5" Canvas.Top="5" Width="246" Height="246"
+                                       RadiusX="60" RadiusY="60" Stroke="#A8FFFFFF" StrokeThickness="3">
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint=".18,-.08" EndPoint=".82,1.08">
+                                        <GradientStop Color="#88F8D8" Offset="0"/>
+                                        <GradientStop Color="#128F83" Offset=".32"/>
+                                        <GradientStop Color="#034349" Offset=".76"/>
+                                        <GradientStop Color="#051D30" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                            <Path Stroke="#44000000" StrokeThickness="39" Data="M89,63 V184 C89,190 91,192 97,192 H178"/>
+                            <Path Stroke="#F0FFF9" StrokeThickness="32" Data="M89,63 V184 C89,190 91,192 97,192 H178"/>
+                            <Path Fill="White" Data="M164,52 L170,76 193,84 170,91 164,115 157,91 134,84 157,76 Z"/>
+                        </Canvas>
+                    </Viewbox>
                     <TextBlock Margin="11,0,0,2" Text="Lyra M" FontWeight="SemiBold" FontSize="22" VerticalAlignment="Center"/>
                     <Border Background="#343538" Width="1" Height="18" Margin="17,0"/>
                     <TextBlock Text="桌面设置" Foreground="#BDBFC3" VerticalAlignment="Center"/>

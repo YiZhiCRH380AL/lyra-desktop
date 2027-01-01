@@ -20,6 +20,7 @@ internal sealed class TaskbarStyler : IDisposable
     private bool _changedHide, _light, _warned;
     private long _nextAccent;
     internal event Action? SelectionChanged;
+    internal static bool ModernTaskbar => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621);
     private readonly record struct Original(uint Process, string Class, Accent Accent, int? Backdrop);
 
     public TaskbarStyler()
@@ -50,6 +51,7 @@ internal sealed class TaskbarStyler : IDisposable
         else if (mode != TaskbarMaterial.System)
         {
             _light = LightTheme();
+            App.State.LiveGlassChanged += Refresh;
             _watch.Start();
             Update();
         }
@@ -108,11 +110,22 @@ internal sealed class TaskbarStyler : IDisposable
                     continue;
                 }
                 bool first = _bars.Add(hwnd);
-                if (first || refresh) ApplyAccent(hwnd, _mode, false);
-                if (!_layers.TryGetValue(hwnd, out var layer))
-                    _layers.Add(hwnd, layer = new TaskbarLayer(hwnd, _mode));
+                bool overlay = ModernTaskbar && App.State.LiveGlass && r.Bounds.Width > r.Bounds.Height;
+                if (overlay && _original.ContainsKey(hwnd)) RestoreWindow(hwnd);
+                if (_layers.TryGetValue(hwnd, out var layer) && layer.Overlay != overlay)
+                {
+                    _layers.Remove(hwnd);
+                    layer.Close();
+                    layer = null;
+                }
+                // Do not change the native backdrop under a foreground mask.
+                // Its unmodified colors are needed for reliable icon cutouts.
+                if (!overlay && (first || refresh || layer == null)) ApplyAccent(hwnd, _mode, false);
+                if (layer == null)
+                    _layers.Add(hwnd, layer = new TaskbarLayer(hwnd, _mode, overlay));
                 var tray = FindWindowExW(hwnd, 0, "TrayNotifyWnd", null);
-                Bounds? icons = tray != 0 && GetWindowRect(tray, out var tr) && tr.Valid ? tr.Bounds : null;
+                Bounds? icons = tray != 0 && IsWindowVisible(tray) && GetWindowRect(tray, out var tr) && tr.Valid &&
+                    tr.Bounds.IntersectsWith(r.Bounds) && tr.Bounds.Width < r.Bounds.Width * .65 ? tr.Bounds : null;
                 layer.Sync(r.Bounds, icons, _light, first || refresh);
             }
 
@@ -211,7 +224,7 @@ internal sealed class TaskbarStyler : IDisposable
 
     private void RestoreWindows()
     {
-        foreach (var layer in _layers.Values) if (layer.IsLoaded) layer.Close();
+        foreach (var layer in _layers.Values) if (layer.IsVisible) layer.Close();
         _layers.Clear();
         foreach (var hwnd in _original.Keys.ToArray()) RestoreWindow(hwnd);
         _bars.Clear();
@@ -220,6 +233,7 @@ internal sealed class TaskbarStyler : IDisposable
 
     private void Restore()
     {
+        App.State.LiveGlassChanged -= Refresh;
         _watch.Stop();
         RestoreWindows();
         if (_changedHide && AutoHide()) SetAutoHide(false);
