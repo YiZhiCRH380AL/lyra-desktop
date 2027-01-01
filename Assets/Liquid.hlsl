@@ -29,19 +29,17 @@ float depthAt(float2 p, out float2 normal)
     return max(0, radius - r - min(max(q.x, q.y), 0)) * correction;
 }
 
-// Three close taps for the refracted edge. Scatter the transmitted light
-// separately, without smearing the chromatic detail in that narrow band.
-float4 readGlass(float2 at, float2 prism, float scatter)
+// Bend all channels together. Filter premultiplied color and alpha with
+// identical weights so partial samples never add a dark fringe.
+float4 readGlass(float2 at, float scatter)
 {
     float2 off = scatter / size;
     float2 dx = float2(.924, .383) * off;
     float2 dy = float2(-.383, .924) * off;
-    float4 center = tex2D(backdrop, at);
-    float3 focus = float3(tex2D(backdrop, at + prism).r, center.g,
-                          tex2D(backdrop, at - prism).b);
-    float3 sides = tex2D(backdrop, at + dx).rgb + tex2D(backdrop, at - dx).rgb
-                 + tex2D(backdrop, at + dy).rgb + tex2D(backdrop, at - dy).rgb;
-    return float4(focus * .52 + sides * .12, center.a);
+    float4 center = tex2D(backdrop, saturate(at));
+    float4 sides = tex2D(backdrop, saturate(at + dx)) + tex2D(backdrop, saturate(at - dx))
+                 + tex2D(backdrop, saturate(at + dy)) + tex2D(backdrop, saturate(at - dy));
+    return center * .52 + sides * .12;
 }
 
 float4 main(float2 uv : TEXCOORD0) : COLOR0
@@ -69,14 +67,12 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
     float2 displacement = wave / max(1, dist) * pulse * phase * 18 * unit;
     float2 zoom = p * (.038 * miniature + .012 * pressure) * formation;
     float2 at = uv + (displacement - shift - zoom + toPointer * proximity * .028) / size;
-    float2 prism = shift * (.026 + .016 * pressure) / size;
     float scatter = lerp(1.6 + diffusion * 8, .22, smoothstep(0,.78,u)) * unit;
-    float4 sampleColor = readGlass(at, prism, scatter);
-    float3 rgb = sampleColor.rgb;
+    float4 sampleColor = readGlass(at, scatter);
+    float3 rgb = saturate(sampleColor.rgb / max(sampleColor.a, .001));
 
     // Missing samples during a fast move transmit the actual desktop.
     float y = dot(rgb, float3(.213,.715,.072));
-    rgb = saturate(lerp(y.xxx, rgb, 1.13 + .08 * u));
     float weight = diffusion + miniature * .085;
     float action = saturate(.76 * pulse + .09 * pressure + .075 * proximity);
     float edge = smoothstep(.025, .87, u);

@@ -79,11 +79,7 @@ internal sealed class GlassWindow : Window
         LocationChanged += (_, _) => _glass.Wake();
         SizeChanged += (_, _) => _glass.Wake();
         DpiChanged += (_, _) => _glass.Wake(true);
-        Loaded += (_, _) =>
-        {
-            LiveGlass.ConfigureAll();
-            _glass.Wake();
-        };
+        Loaded += (_, _) => _glass.Wake();
         MouseEnter += (_, _) => _glass.Wake();
         IsVisibleChanged += (_, _) => _glass.Wake();
         Closed += (_, _) =>
@@ -133,8 +129,10 @@ internal sealed class GlassWindow : Window
     {
         Show();
         _shown = true;
-        Position(new PixelPoint(parent.X, parent.Y));
         var area = Forms.Screen.FromRectangle(parent).WorkingArea;
+        // Only need an intermediate move to establish the other display's DPI.
+        if (Forms.Screen.FromHandle(Hwnd).WorkingArea != area)
+            Position(new PixelPoint(parent.X, parent.Y), area);
         int gap = Pixels(14);
         int left = parent.Left - area.Left, right = area.Right - parent.Right;
         bool openRight = right >= left;
@@ -159,11 +157,20 @@ internal sealed class GlassWindow : Window
         _pivot = pivot;
         _frame.RenderTransformOrigin = new(pivot, centerY);
         _surface.Form(true, delay);
-        Motion.Move(_stretch, ScaleTransform.ScaleXProperty, 1, 540, folder ? .14 : .78, delay);
-        Motion.Move(_stretch, ScaleTransform.ScaleYProperty, 1, 590, folder ? .36 : .70, delay);
-        Motion.Move(_offset, TranslateTransform.XProperty, 0, 480, (pivot - .5) * 24, delay);
-        Motion.Move(_offset, TranslateTransform.YProperty, 0, 590, folder ? 0 : 32, delay);
-        Motion.Fade(this, 1, 210, 0, delay);
+        if (folder)
+        {
+            _surface.BeginFolderTransition();
+            Motion.Move(_stretch, ScaleTransform.ScaleXProperty, 1, 370, .54);
+            Motion.Move(_stretch, ScaleTransform.ScaleYProperty, 1, 410, .74, finished: _surface.EndFolderTransition);
+            Motion.Move(_offset, TranslateTransform.XProperty, 0, 360, (pivot - .5) * 32);
+        }
+        else
+        {
+            Motion.Move(_stretch, ScaleTransform.ScaleXProperty, 1, 540, .78, delay);
+            Motion.Move(_stretch, ScaleTransform.ScaleYProperty, 1, 590, .70, delay);
+            Motion.Move(_offset, TranslateTransform.YProperty, 0, 590, 32, delay);
+        }
+        Motion.Fade(this, 1, folder ? 155 : 210, 0, delay);
         RefreshGlass(true);
     }
 
@@ -171,6 +178,7 @@ internal sealed class GlassWindow : Window
     {
         if (_dismissing || !_shown) return;
         _dismissing = true;
+        _surface.BeginFolderTransition();
         _glass.Wake();
         IsHitTestVisible = false;
         _surface.Form(false);

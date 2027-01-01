@@ -20,6 +20,7 @@ internal sealed class LiquidSurface : Grid
     private readonly TranslateTransform _sweep = new();
     private readonly RadialGradientBrush _light = new(Design.ColorOf("#48FFFFFF"), Colors.Transparent);
     private readonly bool _small;
+    private bool _folderTransition;
     private LiquidSurface? _parent;
     internal event Action? ViewChanged;
 
@@ -93,6 +94,17 @@ internal sealed class LiquidSurface : Grid
         PreviewDragOver += (_, e) => Follow(e.GetPosition(this));
         PreviewDrop += (_, e) => { Highlight(false); Ripple(e.GetPosition(this)); };
         AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => ViewChanged?.Invoke()));
+    }
+
+    // Keep the background projected live while the flyout scales. Sample
+    // caption contrast on the first texture and again at rest, not at every
+    // transient position along the spring.
+    public void BeginFolderTransition() => _folderTransition = true;
+
+    public void EndFolderTransition()
+    {
+        _folderTransition = false;
+        ViewChanged?.Invoke();
     }
 
     public void SetWidth(int width)
@@ -231,13 +243,14 @@ internal sealed class LiquidSurface : Grid
         var y = (PointToScreen(new Point(0, Height)) - p) / Height;
         var matrix = new Matrix(x.X, x.Y, y.X, y.Y, p.X - source.Area.X, p.Y - source.Area.Y);
         if (!matrix.HasInverse) return;
-        if (_map.ImageSource != texture || matrix != _toPixels)
+        bool newTexture = _map.ImageSource != texture;
+        if (newTexture || matrix != _toPixels)
         {
             _source = source;
             _toPixels = matrix;
             matrix.Invert();
             _projection.Matrix = matrix;
-            if (_map.ImageSource != texture)
+            if (newTexture)
             {
                 _map.Viewport = new Rect(0, 0, texture.PixelWidth, texture.PixelHeight);
                 _map.ImageSource = texture;
@@ -246,6 +259,6 @@ internal sealed class LiquidSurface : Grid
             }
             changed = true;
         }
-        if (changed) ViewChanged?.Invoke();
+        if (changed && (!_folderTransition || newTexture)) ViewChanged?.Invoke();
     }
 }

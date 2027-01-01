@@ -1,6 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Runtime.Intrinsics.X86;
-using System.Runtime.Intrinsics;
 using Bounds = System.Drawing.Rectangle;
 
 namespace Lyra;
@@ -12,35 +10,15 @@ internal sealed class Backdrop : IDisposable
     public WriteableBitmap? Texture { get; private set; }
     public enum Result { Failed, Same, Changed }
 
-    public unsafe Result Copy(Bounds area, nint data, int stride, bool rgba)
+    public Result Copy(Bounds area, nint data, int stride)
     {
         int count = checked(area.Width * area.Height);
         if (_back.Length != count) _back = GC.AllocateUninitializedArray<int>(count);
-        for (int y = 0; y < area.Height; y++)
-        {
-            var row = new ReadOnlySpan<int>((void*)(data + y * stride), area.Width);
-            var dest = _back.AsSpan(y * area.Width, area.Width);
-            if (!rgba) row.CopyTo(dest);
-            else
-            {
-                int x = 0;
-                if (Avx2.IsSupported)
-                {
-                    var mask = Vector128.Create((byte)2,1,0,3, 6,5,4,7, 10,9,8,11, 14,13,12,15);
-                    var swap = Vector256.Create(mask, mask);
-                    for (; x <= row.Length - 8; x += 8)
-                    {
-                        var src = Vector256.LoadUnsafe(ref MemoryMarshal.GetReference(row), (nuint)x);
-                        Avx2.Shuffle(src.AsByte(), swap).AsInt32().StoreUnsafe(ref dest[x]);
-                    }
-                }
-                for (; x < row.Length; x++)
-                {
-                    int c = row[x];
-                    dest[x] = (c & unchecked((int)0xff00ff00)) | ((c & 255) << 16) | ((c >> 16) & 255);
-                }
-            }
-        }
+        if (stride == area.Width * sizeof(int))
+            Marshal.Copy(data, _back, 0, count);
+        else
+            for (int y = 0; y < area.Height; y++)
+                Marshal.Copy(data + (nint)y * stride, _back, y * area.Width, area.Width);
         return Area == area && _back.AsSpan().SequenceEqual(_front) ? Result.Same : Result.Changed;
     }
 

@@ -53,7 +53,7 @@ internal static class Launcher
     }
 
     private static readonly BlockingCollection<Action> IconQueue = new();
-    private static readonly Dictionary<string, WeakReference<BitmapSource>> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, WeakReference<BitmapSource>> Cache = new(StringComparer.OrdinalIgnoreCase);
 
     static Launcher()
     {
@@ -68,6 +68,16 @@ internal static class Launcher
     public static FrameworkElement Icon(string item, double size)
     {
         var grid = new Grid { Width = size, Height = size, IsHitTestVisible = false };
+        var image = new Image { Stretch = Stretch.Uniform, Effect = size > 30 ? Design.Shadow(4, 1, .22) : null };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+        grid.Children.Add(image);
+        // Folder previews keep frozen Shell bitmaps alive. Reuse those on
+        // first layout instead of queuing another placeholder and UI update.
+        if (Cache.TryGetValue(item, out var cached) && cached.TryGetTarget(out var bitmap))
+        {
+            image.Source = bitmap;
+            return grid;
+        }
         var fallback = new Border
         {
             Background = Design.Gradient(1.3, ("#D2E5EBF6", 0), ("#74677587", 1)),
@@ -75,9 +85,6 @@ internal static class Launcher
             Child = Design.Label(Name(item).FirstOrDefault().ToString().ToUpperInvariant(), size * .5, true)
         };
         grid.Children.Add(fallback);
-        var image = new Image { Stretch = Stretch.Uniform, Effect = size > 30 ? Design.Shadow(4, 1, .22) : null };
-        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-        grid.Children.Add(image);
         var dispatcher = grid.Dispatcher;
         IconQueue.Add(() =>
         {
@@ -92,8 +99,8 @@ internal static class Launcher
                 dispatcher.InvokeAsync(() =>
                 {
                     image.Source = icon;
-                    fallback.Visibility = Visibility.Collapsed;
-                });
+                    grid.Children.Remove(fallback);
+                }, DispatcherPriority.Background);
             }
             catch (Exception e) { Trace.WriteLine(e); }
         });

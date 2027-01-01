@@ -20,7 +20,7 @@ internal sealed class Library : Grid
         Width = PanelWidth;
         Height = PanelHeight;
         Background = Brushes.Transparent;
-        _scroll = ListView(_tiles, CellHeight * 3);
+        _scroll = ListView(_tiles, CellHeight);
         _scroll.ScrollChanged += (_, e) => { if (e.VerticalChange != 0) CloseFolder(); };
         GlassInk.Attach(_hint);
         Children.Add(_scroll);
@@ -60,18 +60,18 @@ internal sealed class Library : Grid
         return false;
     }
 
-    private static ScrollViewer ListView(WrapPanel tiles, double height)
+    private static ScrollViewer ListView(FrameworkElement tiles, double rowHeight)
     {
         var scroll = new ScrollViewer
         {
-            Content = tiles, MaxHeight = height, VerticalAlignment = VerticalAlignment.Center,
+            Content = tiles, MaxHeight = rowHeight * 3, VerticalAlignment = VerticalAlignment.Center,
             VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             PanningMode = PanningMode.VerticalOnly, Focusable = false
         };
         scroll.PreviewMouseWheel += (_, e) =>
         {
-            scroll.ScrollToVerticalOffset(scroll.VerticalOffset - Math.Sign(e.Delta) * tiles.ItemHeight);
+            scroll.ScrollToVerticalOffset(scroll.VerticalOffset - Math.Sign(e.Delta) * rowHeight);
             e.Handled = true;
         };
         return scroll;
@@ -112,7 +112,7 @@ internal sealed class Library : Grid
     {
         group.Items.AddRange(files.Except(group.Items, StringComparer.OrdinalIgnoreCase).ToArray());
         Redraw(true, group);
-        if (_active == group) Populate(group);
+        if (_active == group) _apps?.Reload();
     }
 
     private void Toggle(AppGroup group, Tile tile)
@@ -142,7 +142,6 @@ internal sealed class Library : Grid
             ToolTip = "点击修改文件夹名称", Effect = Design.Shadow(5, 1, .35)
         };
         GlassInk.Attach(editor);
-        Motion.Rise(editor, 9, 75);
         editor.GotKeyboardFocus += (_, _) => editor.SelectAll();
         editor.LostKeyboardFocus += (_, _) => SaveName(group, editor);
         editor.PreviewKeyDown += (_, e) =>
@@ -157,18 +156,14 @@ internal sealed class Library : Grid
             }
         };
         body.Children.Add(editor);
-        _apps = new WrapPanel
-        {
-            ItemWidth = 92, ItemHeight = 92, HorizontalAlignment = HorizontalAlignment.Center
-        };
-        var scroller = ListView(_apps, 276);
+        var apps = new AppRows(group, item => CreateApp(group, item));
+        var scroller = apps.Scroller;
         scroller.Margin = new(0, 0, 0, 15);
         SetRow(scroller, 1);
         body.Children.Add(scroller);
         _active = group;
-        Populate(group);
-        int rows = Math.Clamp((group.Items.Count + 2) / 3, 1, 3);
-        int height = 76 + rows * 92;
+        _apps = apps;
+        int height = 76 + apps.VisibleHeight;
         var flyout = new GlassWindow(312, height, body, null, host.Scale) { Owner = host };
         _flyout = flyout;
         flyout.KeyDown += (_, e) => { if (e.Key == Key.Escape) CloseFolder(); };
@@ -188,38 +183,97 @@ internal sealed class Library : Grid
         _release = Release;
         flyout.Closing += (_, _) => Release();
         flyout.ShowBeside(host.Pane, (int)center.Y);
+        Motion.Rise(editor, 9, 35);
+        apps.Reveal();
     }
 
-    private WrapPanel? _apps;
+    private AppRows? _apps;
 
-    private void Populate(AppGroup group)
+    private Tile CreateApp(AppGroup group, string item)
     {
-        if (_apps == null) return;
-        _apps.Children.Clear();
-        _apps.Width = Math.Clamp(group.Items.Count, 1, 3) * 92;
-        foreach (var item in group.Items)
+        var tile = new Tile(Launcher.Icon(item, 52), Launcher.Name(item), AppRows.Cell, AppRows.Cell, () =>
         {
-            var tile = new Tile(Launcher.Icon(item, 52), Launcher.Name(item), 92, 92, () =>
+            CloseFolder();
+            Launcher.Open(item);
+        });
+        var remove = new MenuItem { Header = "从文件夹移除" };
+        remove.Click += (_, _) =>
+        {
+            if (_active != group || !group.Items.Remove(item)) return;
+            if (group.Items.Count == 0)
             {
                 CloseFolder();
-                Launcher.Open(item);
-            });
-            var remove = new MenuItem { Header = "从文件夹移除" };
-            remove.Click += (_, _) =>
+                Groups.Remove(group);
+            }
+            else _apps?.Reload();
+            Redraw(true);
+        };
+        tile.ContextMenu = new ContextMenu { Items = { remove } };
+        return tile;
+    }
+
+    // Keep a full scroll extent, but allocate controls and request Shell
+    // icons only for rows intersecting the viewport (including partial rows).
+    private sealed class AppRows
+    {
+        public const int Cell = 92;
+        private const int Columns = 3;
+        private readonly Canvas _canvas = new() { HorizontalAlignment = HorizontalAlignment.Center };
+        private readonly AppGroup _group;
+        private readonly Func<string, Tile> _create;
+        private int RowCount => Math.Max(1, (_group.Items.Count + Columns - 1) / Columns);
+        public ScrollViewer Scroller { get; }
+        public int VisibleHeight { get; }
+
+        public AppRows(AppGroup group, Func<string, Tile> create)
+        {
+            _group = group;
+            _create = create;
+            VisibleHeight = Math.Min(3, RowCount) * Cell;
+            Scroller = ListView(_canvas, Cell);
+            Scroller.ScrollChanged += (_, e) =>
             {
-                group.Items.Remove(item);
-                if (group.Items.Count == 0)
-                {
-                    CloseFolder();
-                    Groups.Remove(group);
-                }
-                else Populate(group);
-                Redraw(true);
+                if (e.OriginalSource == Scroller) UpdateRows();
             };
-            tile.ContextMenu = new ContextMenu { Items = { remove } };
-            _apps.Children.Add(tile);
-            int index = _apps.Children.Count - 1;
-            if (index < 9) tile.Arrive(90 + index * 37);
+            Reload();
+        }
+
+        public void Reload()
+        {
+            _canvas.Children.Clear();
+            _canvas.Width = Math.Clamp(_group.Items.Count, 1, Columns) * Cell;
+            _canvas.Height = RowCount * Cell;
+            UpdateRows();
+        }
+
+        private void UpdateRows()
+        {
+            double offset = Math.Clamp(Scroller.VerticalOffset, 0, Math.Max(0, _canvas.Height - VisibleHeight));
+            int first = (int)(offset / Cell);
+            int end = Math.Min(RowCount, (int)Math.Ceiling((offset + VisibleHeight) / Cell));
+            var rows = _canvas.Children;
+            for (int i = rows.Count - 1; i >= 0; i--)
+            {
+                double top = Canvas.GetTop(rows[i]);
+                if (top < first * Cell || top >= end * Cell) rows.RemoveAt(i);
+            }
+            for (int index = first; index < end; index++)
+            {
+                int slot = index - first;
+                if (slot < rows.Count && Canvas.GetTop(rows[slot]) == index * Cell) continue;
+                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                Canvas.SetTop(row, index * Cell);
+                int limit = Math.Min(_group.Items.Count, (index + 1) * Columns);
+                for (int i = index * Columns; i < limit; i++)
+                    row.Children.Add(_create(_group.Items[i]));
+                rows.Insert(slot, row);
+            }
+        }
+
+        public void Reveal()
+        {
+            for (int i = 0; i < _canvas.Children.Count; i++)
+                Motion.Rise((FrameworkElement)_canvas.Children[i], 14, 55 + i * 38);
         }
     }
 

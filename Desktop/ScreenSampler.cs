@@ -93,7 +93,9 @@ internal static class ScreenSampler
             header.Stride < header.Width * 4 || header.Stride > int.MaxValue ||
             (ulong)header.Offset + (ulong)header.Stride * header.Height > header.Bytes ||
             (header.Format != Rgba && header.Format != Bgra && header.Format != Pbgra)) return true;
-        try { _result = _destination.Copy(_area, pixels + (int)header.Offset, (int)header.Stride, header.Format == Rgba); }
+        // The Magnifier desktop callback supplies B,G,R,X bytes on Windows
+        // even with the RGBA format identifier. They already match WPF Bgr32.
+        try { _result = _destination.Copy(_area, pixels + (int)header.Offset, (int)header.Stride); }
         catch (Exception ex) { System.Diagnostics.Trace.WriteLine(ex); }
         return true;
     }
