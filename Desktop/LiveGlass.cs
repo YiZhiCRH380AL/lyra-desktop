@@ -10,47 +10,32 @@ internal sealed class LiveGlass(GlassWindow host, LiquidSurface surface)
 {
     private readonly DispatcherTimer _idle = new(DispatcherPriority.Background);
     private Backdrop? _source;
-    private bool _rendering, _busy, _closed, _excluded, _unavailable;
-    private long _activeUntil, _lastRequest;
+    private bool _rendering, _busy, _closed, _unavailable;
+    private long _activeUntil, _lastRequest, _movingUntil;
     private Bounds _target;
     private nint _hwnd;
     private static readonly HashSet<LiveGlass> Windows = [];
     private static bool _warned;
+    private static nint[] _excluded = [];
+    internal static nint[] Handles => _excluded;
+    private int _unchanged;
 
     public void Attach(nint hwnd)
     {
         _hwnd = hwnd;
-        _idle.Interval = TimeSpan.FromMilliseconds(125);
+        _idle.Interval = TimeSpan.FromMilliseconds(250);
         _idle.Tick += OnIdle;
         Windows.Add(this);
         ConfigureAll();
     }
 
-    // Never capture through an unexcluded Lyra window, including a flyout.
     public static void ConfigureAll()
     {
-        bool enabled = App.State.LiveGlass && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
+        _excluded = Windows.Select(v => v._hwnd).ToArray();
+        _warned = false;
         foreach (var view in Windows)
         {
-            if (view._excluded == enabled) continue;
-            if (SetWindowDisplayAffinity(view._hwnd, enabled ? 0x11u : 0u))
-                view._excluded = enabled;
-        }
-        bool ready = enabled && Windows.All(v => v._excluded);
-        if (enabled && !ready && !_warned && Windows.All(v => v.Loaded))
-        {
-            _warned = true;
-            App.Notify("当前系统无法从屏幕取样中排除 Lyra，已改用透明高光。可在托盘重新开启实时折射。");
-        }
-        if (!enabled) _warned = false;
-        foreach (var view in Windows)
-        {
-            if (!ready)
-            {
-                view.Stop();
-                if (view._excluded && SetWindowDisplayAffinity(view._hwnd, 0))
-                    view._excluded = false;
-            }
+            if (!App.State.LiveGlass) view.Stop();
             else if (view._source == null)
             {
                 view._source = new();
@@ -59,14 +44,12 @@ internal sealed class LiveGlass(GlassWindow host, LiquidSurface surface)
         }
     }
 
-    private bool Loaded => host.IsLoaded;
-
     public void Close()
     {
         _closed = true;
         Windows.Remove(this);
         Stop();
-        if (!host.Dispatcher.HasShutdownStarted && Windows.Any(v => v._source == null))
+        if (!host.Dispatcher.HasShutdownStarted)
             ConfigureAll();
     }
 
@@ -88,11 +71,12 @@ internal sealed class LiveGlass(GlassWindow host, LiquidSurface surface)
         Wake();
     }
 
-    public void Wake(bool reset = false)
+    public void Wake(bool reset = false, bool layout = true)
     {
         if (_closed || _source == null) return;
         if (reset) _target = default;
-        _activeUntil = Environment.TickCount64 + 800;
+        if (layout) _movingUntil = Environment.TickCount64 + 790;
+        _activeUntil = Environment.TickCount64 + 620;
         _idle.Stop();
         Rendering(true);
     }
@@ -107,7 +91,7 @@ internal sealed class LiveGlass(GlassWindow host, LiquidSurface surface)
 
     private void OnFrame(object? sender, EventArgs e)
     {
-        if (Environment.TickCount64 >= _activeUntil && (!host.Dragging || _unavailable))
+        if (Environment.TickCount64 >= Math.Max(_activeUntil, _movingUntil) && (!host.Dragging || _unavailable))
         {
             Rendering(false);
             _idle.Start();
@@ -129,15 +113,16 @@ internal sealed class LiveGlass(GlassWindow host, LiquidSurface surface)
             surface.ClearBackdrop();
             return;
         }
-        if (_rendering && !_unavailable) surface.Project(source);
+        if (_rendering && !_unavailable && (host.Dragging || Environment.TickCount64 < _movingUntil))
+            surface.Project(source);
         long now = Stopwatch.GetTimestamp();
-        if (_busy || Stopwatch.GetElapsedTime(_lastRequest, now).TotalMilliseconds < 11) return;
+        if (_busy || Stopwatch.GetElapsedTime(_lastRequest, now).TotalMilliseconds < (host.InMotion ? 14 : 25)) return;
 
         // During drags a larger neighbourhood lets us move the brush even
         // before the next read completes. Never stretch an old crop to fit.
-        int margin = host.Dragging ? 144 : 12;
+        int margin = host.InMotion ? 108 : 5;
         var target = Bounds.Inflate(pane, margin, margin);
-        if (host.Dragging && _target.Size == target.Size && _target.Contains(Bounds.Inflate(pane, 48, 48)))
+        if (host.InMotion && _target.Size == target.Size && _target.Contains(Bounds.Inflate(pane, 48, 48)))
             target = _target;
         _target = target;
         // Slide the overscan region back inside the desktop at its edges.
@@ -152,23 +137,37 @@ internal sealed class LiveGlass(GlassWindow host, LiquidSurface surface)
         _lastRequest = now;
         try
         {
-            var result = await Task.Run(() => source.Read(area));
+            var excluded = _excluded;
+            var result = await ScreenSampler.Read(source, area, excluded);
+            if (excluded != _excluded) return;
             if (source != _source || _closed || !host.IsVisible) return;
             if (!host.Topmost && !host.Dragging && Covered(host.Pane)) return;
             _unavailable = result == Backdrop.Result.Failed;
             if (_unavailable)
             {
                 surface.ClearBackdrop();
-                _activeUntil = 0;
+                _activeUntil = _movingUntil = 0;
+                _idle.Interval = TimeSpan.FromSeconds(2);
+                if (!_warned)
+                {
+                    _warned = true;
+                    App.Notify("Windows 暂时无法提供实时画面，已保留透明高光。截图和录屏仍可用。");
+                }
                 return;
             }
             if (result == Backdrop.Result.Changed)
             {
                 if (!area.IntersectsWith(host.Pane) || !source.Present(area)) return;
-                Wake();
+                _unchanged = 0;
+                _idle.Interval = TimeSpan.FromMilliseconds(180);
+                Wake(layout: false);
+                surface.Project(source, true);
             }
-            if (!_rendering || result == Backdrop.Result.Changed)
-                surface.Project(source, result == Backdrop.Result.Changed);
+            else
+            {
+                if (++_unchanged == 16) _idle.Interval = TimeSpan.FromMilliseconds(360);
+                if (!_rendering && !surface.HasBackdrop) surface.Project(source, true);
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -198,6 +197,4 @@ internal sealed class LiveGlass(GlassWindow host, LiquidSurface surface)
     [DllImport("user32.dll")] private static extern bool IsZoomed(nint hwnd);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(nint hwnd, out NativeRect rect);
     [DllImport("user32.dll")] private static extern int GetWindowLongW(nint hwnd, int index);
-    [DllImport("user32.dll")]
-    private static extern bool SetWindowDisplayAffinity(nint hwnd, uint affinity);
 }

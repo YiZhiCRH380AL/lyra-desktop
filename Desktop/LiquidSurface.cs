@@ -8,6 +8,7 @@ internal sealed class LiquidSurface : Grid
     private readonly MatrixTransform _projection = new();
     private readonly ImageBrush _map = new() { ViewportUnits = BrushMappingMode.Absolute };
     private Backdrop? _source;
+    internal bool HasBackdrop => _source != null;
     private Matrix _toPixels;
     private readonly GlassEffect? _effect;
     private readonly Grid _face;

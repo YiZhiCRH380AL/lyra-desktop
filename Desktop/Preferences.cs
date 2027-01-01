@@ -1,8 +1,12 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Lyra;
 
 internal enum GlassFinish { Clear, Crystal, Soft }
+
+[JsonSerializable(typeof(Preferences))]
+internal partial class LayoutJson : JsonSerializerContext { }
 
 internal sealed class Placement
 {
@@ -29,6 +33,7 @@ internal sealed class Preferences
     public int LayoutVersion { get; set; }
     public bool AlwaysOnTop { get; set; }
     public bool LiveGlass { get; set; } = true;
+    public TaskbarMaterial Taskbar { get; set; }
     public List<string> DockItems { get; set; } = [Launcher.Edge, Launcher.Explorer];
     public event Action? FinishChanged;
     public event Action? AlwaysOnTopChanged;
@@ -67,7 +72,7 @@ internal sealed class Preferences
     {
         try
         {
-            if (File.Exists(FileName) && JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FileName)) is { } saved &&
+            if (File.Exists(FileName) && JsonSerializer.Deserialize(File.ReadAllText(FileName), LayoutJson.Default.Preferences) is { } saved &&
                 saved.Record != null && saved.Shelf != null && saved.Folders != null &&
                 saved.Folders.All(g => g?.Name != null && g.Items != null && g.Items.All(i => !string.IsNullOrWhiteSpace(i))))
             {
@@ -86,7 +91,7 @@ internal sealed class Preferences
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FileName)!);
-            File.WriteAllText(FileName + ".tmp", JsonSerializer.Serialize(this));
+            File.WriteAllText(FileName + ".tmp", JsonSerializer.Serialize(this, LayoutJson.Default.Preferences));
             File.Move(FileName + ".tmp", FileName, true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

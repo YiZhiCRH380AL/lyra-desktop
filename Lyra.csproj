@@ -8,7 +8,9 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <ApplicationIcon>Assets\Lyra.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.0.0-alpha.6</Version>
+    <Version>0.0.0-alpha.7</Version>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TieredCompilation>false</TieredCompilation>
     <Product>Lyra</Product>
     <Description>Lyra M · 天琴座桌面唱片机、应用夹与 Dock</Description>
     <PublishDir>$(MSBuildProjectDirectory)\dist\</PublishDir>
@@ -17,6 +19,7 @@
     <SelfContained>false</SelfContained>
   </PropertyGroup>
   <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
     <Resource Include="Assets\Dawn.png;Assets\Vinyl.png;Assets\Liquid.ps" />
     <None Update="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

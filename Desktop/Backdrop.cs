@@ -1,54 +1,47 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics.X86;
+using System.Runtime.Intrinsics;
 using Bounds = System.Drawing.Rectangle;
 
 namespace Lyra;
 
-// A top-down, reusable DIB. Only the worker accesses GDI; no desktop DC is
-// held across frames. The UI reads the published buffer, never the one in flight.
 internal sealed class Backdrop : IDisposable
 {
-    private nint _dc, _bitmap, _old, _bits;
     private int[] _front = [], _back = [];
-    private int _width, _height;
     public Bounds Area { get; private set; }
     public WriteableBitmap? Texture { get; private set; }
-
     public enum Result { Failed, Same, Changed }
 
-    public Result Read(Bounds area)
+    public unsafe Result Copy(Bounds area, nint data, int stride, bool rgba)
     {
-        if (area.Width <= 0 || area.Height <= 0) return Result.Failed;
-        nint screen = GetDC(0);
-        if (screen == 0) return Result.Failed;
-        try
+        int count = checked(area.Width * area.Height);
+        if (_back.Length != count) _back = GC.AllocateUninitializedArray<int>(count);
+        for (int y = 0; y < area.Height; y++)
         {
-            if (!Prepare(screen, area.Width, area.Height)) return Result.Failed;
-            // SRCCOPY | CAPTUREBLT includes layered apps. The host must have
-            // successfully requested WDA_EXCLUDEFROMCAPTURE before this call.
-            if (!BitBlt(_dc, 0, 0, _width, _height, screen, area.X, area.Y, 0x40CC0020) ||
-                !GdiFlush()) return Result.Failed;
-            Marshal.Copy(_bits, _back, 0, _back.Length);
-            return Area == area && _back.AsSpan().SequenceEqual(_front) ? Result.Same : Result.Changed;
+            var row = new ReadOnlySpan<int>((void*)(data + y * stride), area.Width);
+            var dest = _back.AsSpan(y * area.Width, area.Width);
+            if (!rgba) row.CopyTo(dest);
+            else
+            {
+                int x = 0;
+                if (Avx2.IsSupported)
+                {
+                    var mask = Vector128.Create((byte)2,1,0,3, 6,5,4,7, 10,9,8,11, 14,13,12,15);
+                    var swap = Vector256.Create(mask, mask);
+                    for (; x <= row.Length - 8; x += 8)
+                    {
+                        var src = Vector256.LoadUnsafe(ref MemoryMarshal.GetReference(row), (nuint)x);
+                        Avx2.Shuffle(src.AsByte(), swap).AsInt32().StoreUnsafe(ref dest[x]);
+                    }
+                }
+                for (; x < row.Length; x++)
+                {
+                    int c = row[x];
+                    dest[x] = (c & unchecked((int)0xff00ff00)) | ((c & 255) << 16) | ((c >> 16) & 255);
+                }
+            }
         }
-        finally { ReleaseDC(0, screen); }
-    }
-
-    private bool Prepare(nint screen, int width, int height)
-    {
-        if (_dc != 0 && _width == width && _height == height) return true;
-        Dispose();
-        var info = new BitmapHeader { Size = 40, Width = width, Height = -height, Planes = 1, Bits = 32 };
-        _dc = CreateCompatibleDC(screen);
-        _bitmap = CreateDIBSection(screen, ref info, 0, out _bits, 0, 0);
-        if (_dc == 0 || _bitmap == 0 || _bits == 0 || (_old = SelectObject(_dc, _bitmap)) == 0)
-        {
-            Dispose();
-            return false;
-        }
-        _width = width;
-        _height = height;
-        if (_back.Length != width * height) _back = new int[width * height];
-        return true;
+        return Area == area && _back.AsSpan().SequenceEqual(_front) ? Result.Same : Result.Changed;
     }
 
     // Don't wait for the WPF compositor to release the preceding frame.
@@ -66,7 +59,7 @@ internal sealed class Backdrop : IDisposable
         finally { texture.Unlock(); }
         Texture = texture;
         Area = area;
-        (_front, _back) = (_back, _front.Length == _back.Length ? _front : new int[_back.Length]);
+        (_front, _back) = (_back, _front.Length == _back.Length ? _front : GC.AllocateUninitializedArray<int>(_back.Length));
         return true;
     }
 
@@ -90,29 +83,9 @@ internal sealed class Backdrop : IDisposable
 
     public void Dispose()
     {
-        if (_old != 0) SelectObject(_dc, _old);
-        if (_bitmap != 0) DeleteObject(_bitmap);
-        if (_dc != 0) DeleteDC(_dc);
-        _dc = _bitmap = _old = _bits = 0;
+        ScreenSampler.Release(this);
+        Texture = null;
+        Area = default;
+        _front = _back = [];
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct BitmapHeader
-    {
-        public int Size, Width, Height;
-        public ushort Planes, Bits;
-        public int Compression, ImageSize, XResolution, YResolution, Used, Important;
-    }
-
-    [DllImport("user32.dll")] private static extern nint GetDC(nint hwnd);
-    [DllImport("user32.dll")] private static extern int ReleaseDC(nint hwnd, nint dc);
-    [DllImport("gdi32.dll")] private static extern nint CreateCompatibleDC(nint dc);
-    [DllImport("gdi32.dll")] private static extern nint CreateDIBSection(nint dc, ref BitmapHeader header,
-        uint usage, out nint pixels, nint section, uint offset);
-    [DllImport("gdi32.dll")] private static extern nint SelectObject(nint dc, nint obj);
-    [DllImport("gdi32.dll")] private static extern bool DeleteObject(nint obj);
-    [DllImport("gdi32.dll")] private static extern bool DeleteDC(nint dc);
-    [DllImport("gdi32.dll")] private static extern bool GdiFlush();
-    [DllImport("gdi32.dll")] private static extern bool BitBlt(nint dest, int dx, int dy,
-        int width, int height, nint src, int sx, int sy, uint operation);
 }

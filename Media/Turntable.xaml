@@ -26,7 +26,10 @@
         </Ellipse.Effect>
     </Ellipse>
     <Image Canvas.Left="35" Canvas.Top="18" Width="207" Height="207"
-           Source="/Assets/Vinyl.png" RenderTransformOrigin=".5,.5" RenderOptions.BitmapScalingMode="Linear">
+           RenderTransformOrigin=".5,.5" RenderOptions.BitmapScalingMode="Linear">
+        <Image.Source>
+            <BitmapImage UriSource="/Assets/Vinyl.png" DecodePixelWidth="512" CacheOption="OnLoad"/>
+        </Image.Source>
         <Image.RenderTransform>
             <RotateTransform x:Name="Spin"/>
         </Image.RenderTransform>
@@ -46,7 +49,11 @@
     <Ellipse x:Name="Label" Canvas.Left="75" Canvas.Top="58" Width="127" Height="127" Stroke="#58FFFFFF"
              StrokeThickness=".8" RenderTransformOrigin=".5,.5" RenderOptions.BitmapScalingMode="HighQuality">
         <Ellipse.Fill>
-            <ImageBrush ImageSource="/Assets/Dawn.png" Stretch="UniformToFill"/>
+            <ImageBrush Stretch="UniformToFill">
+                <ImageBrush.ImageSource>
+                    <BitmapImage UriSource="/Assets/Dawn.png" DecodePixelWidth="320" CacheOption="OnLoad"/>
+                </ImageBrush.ImageSource>
+            </ImageBrush>
         </Ellipse.Fill>
     </Ellipse>
     <Ellipse x:Name="Sweep" Canvas.Left="35" Canvas.Top="18" Width="207" Height="207" Opacity="0">

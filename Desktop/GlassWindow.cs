@@ -14,6 +14,7 @@ internal sealed class GlassWindow : Window
     private readonly Viewbox _frame;
     private readonly LiveGlass _glass;
     internal bool Dragging => _dragging;
+    internal bool InMotion { get; private set; }
     private int _width;
     private readonly int _height;
     private double _scale;
@@ -202,6 +203,7 @@ internal sealed class GlassWindow : Window
         double vx = Math.Clamp((mouse.X - _previous.X) / dt, -2.5, 2.5);
         double vy = Math.Clamp((mouse.Y - _previous.Y) / dt, -2.5, 2.5);
         _previous = mouse;
+        InMotion = true;
         _lastMove = now;
         SetWindowPos(Hwnd, 0, mouse.X - _grab.X, mouse.Y - _grab.Y, 0, 0, 0x0015);
         if (!Motion.Enabled) return;
@@ -216,6 +218,7 @@ internal sealed class GlassWindow : Window
         CompositionTarget.Rendering -= MoveWidget;
         _dragging = false;
         if (_shown && IsMouseCaptured) UpdatePosition();
+        InMotion = false;
         if (IsMouseCaptured) ReleaseMouseCapture();
         if (!_shown) return;
         _surface.Press(false);

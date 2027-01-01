@@ -9,6 +9,7 @@ public partial class App : Application
     internal static Preferences State { get; private set; } = new();
     private readonly Mutex _instance = new(false, @"Local\Lyra.M.Widgets");
     private Tray? _tray;
+    private readonly TaskbarStyler _taskbar = new();
     private NowPlaying? _media;
     private GlassWindow? _player, _shelf, _dock;
     private Library? _library;
@@ -53,7 +54,8 @@ public partial class App : Application
         _dock.ShowWidget(new PixelPoint(area.Left + (area.Width - Px(Dock.PanelWidth * State.Dock.Scale)) / 2,
             area.Bottom - Px(32 + Dock.PanelHeight * State.Dock.Scale)), delay: 150);
 
-        _tray = new(_player, _shelf, _dock, Quit);
+        _tray = new(_player, _shelf, _dock, Quit, _taskbar);
+        _taskbar.Select(State.Taskbar);
         _media = new(track => Dispatcher.InvokeAsync(() => turntable.ShowTrack(track)));
         _media.Start();
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -85,6 +87,7 @@ public partial class App : Application
             _player?.RefreshGlass(true);
             _shelf?.RefreshGlass(true);
             _dock?.RefreshGlass(true);
+            _taskbar.Refresh();
         });
     }
 
@@ -108,6 +111,8 @@ public partial class App : Application
         {
             SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
             State.LiveGlassChanged -= LiveGlass.ConfigureAll;
+            _taskbar.Dispose();
+            ScreenSampler.Shutdown();
             _media?.Dispose();
             _tray?.Close();
             _instance.ReleaseMutex();

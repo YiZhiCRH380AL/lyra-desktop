@@ -7,17 +7,19 @@ internal sealed class Tray
     private readonly Dispatcher _ui;
     private readonly GlassWindow _record, _library, _dock;
     private readonly Action _quit;
+    private readonly TaskbarStyler _taskbar;
     private volatile Forms.ContextMenuStrip? _menu;
     private Forms.NotifyIcon? _icon;
     private volatile bool _closed;
 
-    public Tray(GlassWindow record, GlassWindow library, GlassWindow dock, Action quit)
+    public Tray(GlassWindow record, GlassWindow library, GlassWindow dock, Action quit, TaskbarStyler taskbar)
     {
         _ui = Dispatcher.CurrentDispatcher;
         _record = record;
         _library = library;
         _dock = dock;
         _quit = quit;
+        _taskbar = taskbar;
         var worker = new Thread(Run) { IsBackground = true, Name = "Lyra · Tray" };
         worker.SetApartmentState(ApartmentState.STA);
         worker.Start();
@@ -26,27 +28,6 @@ internal sealed class Tray
     private void Run()
     {
         using var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add(Finishes());
-        var live = new Forms.ToolStripMenuItem("实时折射") { CheckOnClick = true, Checked = App.State.LiveGlass,
-            ToolTipText = "在本机取样组件背后的屏幕区域。需要截图或录制 Lyra 时请关闭。" };
-        live.Click += (_, _) =>
-        {
-            bool enabled = live.Checked;
-            _ui.InvokeAsync(() => App.State.ChangeLiveGlass(enabled));
-        };
-        menu.Items.Add(live);
-        menu.Items.Add(Topmost());
-        menu.Items.Add(Sizes("唱片机大小", _record));
-        menu.Items.Add(Sizes("应用区大小", _library));
-        menu.Items.Add(Sizes("Dock 大小", _dock));
-        menu.Items.Add("应用区对齐唱片机", null, (_, _) => _ui.InvokeAsync(() => _library.AlignTo(_record)));
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("退出 Lyra", null, (_, _) =>
-        {
-            if (_icon != null) _icon.Visible = false;
-            _ui.InvokeAsync(_quit, DispatcherPriority.Send);
-            Forms.Application.ExitThread();
-        });
         using var image = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         using var icon = new Forms.NotifyIcon
         {
@@ -56,11 +37,68 @@ internal sealed class Tray
         _ = menu.Handle;
         _menu = menu;
         if (_closed) return;
+        icon.MouseDown += (_, _) =>
+        {
+            if (menu.Items.Count == 0) Populate(menu);
+        };
+        menu.Opening += (_, e) =>
+        {
+            if (menu.Items.Count != 0) return;
+            Populate(menu);
+            e.Cancel = false;
+        };
         icon.Visible = true;
         Forms.Application.Run();
         icon.Visible = false;
         _menu = null;
         _icon = null;
+    }
+
+    private void Populate(Forms.ContextMenuStrip menu)
+    {
+        menu.Font = new Font("Microsoft YaHei UI", 9.5f);
+        var taskbar = new Forms.ToolStripMenuItem("系统任务栏");
+        foreach (var (name, style) in new[]
+        {
+            ("系统默认", TaskbarMaterial.System), ("液态玻璃", TaskbarMaterial.LiquidGlass),
+            ("毛玻璃", TaskbarMaterial.Frosted), ("亚克力", TaskbarMaterial.Acrylic),
+            ("透明", TaskbarMaterial.Transparent), ("隐藏（移至边缘显示）", TaskbarMaterial.Hidden)
+        })
+        {
+            var option = new Forms.ToolStripMenuItem(name);
+            taskbar.DropDownOpening += (_, _) => option.Checked = App.State.Taskbar == style;
+            option.Click += (_, _) => _ui.InvokeAsync(() => _taskbar.Select(style));
+            taskbar.DropDownItems.Add(option);
+        }
+        menu.Items.Add(taskbar);
+        menu.Items.Add(Finishes());
+        var live = new Forms.ToolStripMenuItem("实时折射") { CheckOnClick = true, Checked = App.State.LiveGlass,
+            ToolTipText = "在本机取样，截图和录屏仍可显示 Lyra。" };
+        live.Click += (_, _) =>
+        {
+            bool enabled = live.Checked;
+            _ui.InvokeAsync(() => App.State.ChangeLiveGlass(enabled));
+        };
+        menu.Items.Add(live);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(Sizes("唱片机大小", _record));
+        menu.Items.Add(Sizes("应用区大小", _library));
+        menu.Items.Add(Sizes("Dock 大小", _dock));
+        menu.Items.Add("应用区对齐唱片机", null, (_, _) => _ui.InvokeAsync(() => _library.AlignTo(_record)));
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(Topmost());
+        var startup = new Forms.ToolStripMenuItem("开机自启") { Checked = Startup.Enabled };
+        menu.Opening += (_, _) => startup.Checked = Startup.Enabled;
+        startup.Click += (_, _) => Startup.Change(!startup.Checked);
+        menu.Items.Add(startup);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("退出 Lyra", null, (_, _) =>
+        {
+            if (_icon != null) _icon.Visible = false;
+            _ui.InvokeAsync(_quit, DispatcherPriority.Send);
+            Forms.Application.ExitThread();
+        });
+        new MenuStyle().Attach(menu);
     }
 
     private Forms.ToolStripMenuItem Finishes()
