@@ -8,8 +8,8 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <ApplicationIcon>Assets\Lyra.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.1-Release.1</Version>
-    <FileVersion>1.0.1.1</FileVersion>
+    <Version>1.1.0-Release.1</Version>
+    <FileVersion>1.1.0.1</FileVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TieredCompilation>false</TieredCompilation>
     <Product>Lyra</Product>
@@ -22,7 +22,7 @@
   </PropertyGroup>
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
-    <Resource Include="Assets\Dawn.png;Assets\Vinyl.png;Assets\Liquid.ps" />
+    <Resource Include="Assets\Dawn.png;Assets\Vinyl.png;Assets\Liquid.ps;Assets\Silk.png;Assets\Lyra.ico" />
     <None Update="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

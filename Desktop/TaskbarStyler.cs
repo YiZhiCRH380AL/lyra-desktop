@@ -19,6 +19,7 @@ internal sealed class TaskbarStyler : IDisposable
     private TaskbarMaterial _mode;
     private bool _changedHide, _light, _warned;
     private long _nextAccent;
+    internal event Action? SelectionChanged;
     private readonly record struct Original(uint Process, string Class, Accent Accent, int? Backdrop);
 
     public TaskbarStyler()
@@ -52,9 +53,15 @@ internal sealed class TaskbarStyler : IDisposable
             _watch.Start();
             Update();
         }
+        SaveSelection();
+    }
+
+    private void SaveSelection()
+    {
         if (App.State.Taskbar == _mode) return;
         App.State.Taskbar = _mode;
         App.State.Save();
+        SelectionChanged?.Invoke();
     }
 
     public void Refresh()
@@ -127,8 +134,8 @@ internal sealed class TaskbarStyler : IDisposable
         {
             Trace.WriteLine(e);
             Restore();
-            App.State.Taskbar = TaskbarMaterial.System;
-            App.State.Save();
+            _mode = TaskbarMaterial.System;
+            SaveSelection();
             App.Notify("当前 Windows 版本未能应用任务栏外观，已尝试还原。");
         }
     }

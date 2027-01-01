@@ -13,6 +13,8 @@ public partial class App : Application
     private NowPlaying? _media;
     private GlassWindow? _player, _shelf, _dock;
     private Library? _library;
+    private SettingsWindow? _settings;
+    private Track _track = Track.Idle;
     private bool _quitting, _ownsInstance;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -55,14 +57,43 @@ public partial class App : Application
         _dock.ShowWidget(new PixelPoint(area.Left + (area.Width - Px(dockWidth * State.Dock.Scale)) / 2,
             area.Bottom - Px(32 + Dock.PanelHeight * State.Dock.Scale)), delay: 150);
 
-        _tray = new(_player, _shelf, _dock, Quit, _taskbar);
+        _tray = new(OpenSettings, Quit);
         _taskbar.Select(State.Taskbar);
-        _media = new(track => Dispatcher.InvokeAsync(() => turntable.ShowTrack(track)));
+        _media = new(track => Dispatcher.InvokeAsync(() =>
+        {
+            _track = track;
+            turntable.ShowTrack(track);
+            _settings?.ShowTrack(track);
+        }));
         _media.Start();
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
     }
 
-    internal static void Notify(string text) => (Current as App)?._tray?.Notify(text);
+    internal static void Notify(string text)
+    {
+        if (Current is not App app) return;
+        if (app.Dispatcher.CheckAccess() && app._settings is { IsActive: true } settings)
+            settings.ShowNotice(text);
+        else
+            app._tray?.Notify(text);
+    }
+
+    private void OpenSettings()
+    {
+        if (_quitting || _player == null || _shelf == null || _dock == null) return;
+        _library?.CloseFolder();
+        if (_settings == null)
+        {
+            var window = new SettingsWindow(_player, _shelf, _dock, _taskbar);
+            _settings = window;
+            window.Closed += (_, _) => _settings = null;
+            window.ShowTrack(_track);
+            window.Show();
+        }
+        else if (_settings.WindowState == WindowState.Minimized)
+            _settings.WindowState = WindowState.Normal;
+        _settings.Activate();
+    }
 
     private static void MigrateLayout()
     {

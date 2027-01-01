@@ -123,12 +123,7 @@ internal sealed class LiquidSurface : Grid
 
     private void ApplyFinish(bool animate)
     {
-        double diffusion = App.State.Finish switch
-        {
-            GlassFinish.Crystal => .035,
-            GlassFinish.Soft => .46,
-            _ => .16
-        };
+        double diffusion = GlassEffect.DiffusionFor(App.State.Finish);
         _effect?.SetDiffusion(diffusion, animate);
         if (_map.ImageSource != null && _effect == null)
             Motion.Fade(_image, diffusion, animate ? 330 : 0);

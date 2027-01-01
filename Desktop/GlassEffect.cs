@@ -56,6 +56,13 @@ internal sealed class GlassEffect : ShaderEffect
 
     public void SetSize(double width, double height) => SetValue(SizeProperty, new Point(width, height));
 
+    internal static double DiffusionFor(GlassFinish finish) => finish switch
+    {
+        GlassFinish.Crystal => .035,
+        GlassFinish.Soft => .46,
+        _ => .16
+    };
+
     public void SetDiffusion(double amount, bool animate) =>
         Motion.Move(this, DiffusionProperty, amount, animate ? 330 : 0, spring: false);
 
