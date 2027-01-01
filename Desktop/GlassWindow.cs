@@ -13,6 +13,7 @@ internal sealed class GlassWindow : Window
     private readonly Placement? _placement;
     private readonly Viewbox _frame;
     private readonly LiveGlass _glass;
+    private readonly bool _isDock;
     internal bool Dragging => _dragging;
     internal bool InMotion { get; private set; }
     private int _width;
@@ -32,6 +33,7 @@ internal sealed class GlassWindow : Window
     public GlassWindow(int width, int height, UIElement content, Placement? placement = null, double scale = 1)
     {
         _width = width;
+        _isDock = content is Dock;
         _height = height;
         _placement = placement;
         _scale = Math.Clamp(placement?.Scale ?? scale, .65, 1.5);
@@ -207,7 +209,8 @@ internal sealed class GlassWindow : Window
         _lastMove = now;
         SetWindowPos(Hwnd, 0, mouse.X - _grab.X, mouse.Y - _grab.Y, 0, 0, 0x0015);
         if (!Motion.Enabled) return;
-        _tilt.Angle = .68 * _tilt.Angle + .32 * vx * (_width > 400 ? .62 : 1.35);
+        double tilt = _width > 400 ? Math.Min(.62, 520 / (_width * _scale)) : 1.35;
+        _tilt.Angle = .68 * _tilt.Angle + .32 * vx * tilt;
         _offset.X = .72 * _offset.X - 1.32 * vx;
         _offset.Y = .72 * _offset.Y - 1.32 * vy;
     }
@@ -231,16 +234,18 @@ internal sealed class GlassWindow : Window
     }
 
     // Grow the dock around its current centre without recreating the window.
-    public bool FitWidth(int width)
+    public bool FitDock()
     {
-        if (!_shown || _width == width) return false;
+        if (!_shown || !_isDock) return false;
         var old = Pane;
-        double from = Math.Clamp((double)_width / width, .82, 1.05);
+        var area = Forms.Screen.FromRectangle(old).WorkingArea;
+        int width = Dock.WidthFor(area.Width, VisualTreeHelper.GetDpi(this).DpiScaleX, _scale);
+        if (_width == width) return false;
+        double from = Math.Clamp((double)_width / width, .82, 1 + Math.Min(.05, 32 / (width * _scale)));
         _width = width;
         _surface.SetWidth(width);
         ApplyScale();
-        Position(new PixelPoint(old.Left + (old.Width - Pixels(width * _scale)) / 2, old.Top),
-            Forms.Screen.FromRectangle(old).WorkingArea);
+        Position(new PixelPoint(old.Left + (old.Width - Pixels(width * _scale)) / 2, old.Top), area);
         Motion.Move(_stretch, ScaleTransform.ScaleXProperty, 1, 370, from);
         return true;
     }
@@ -252,6 +257,7 @@ internal sealed class GlassWindow : Window
         var old = Pane;
         double start = Math.Min(1.07, _scale / factor);
         _scale = factor;
+        if (_isDock) SetDockWidth(Forms.Screen.FromRectangle(old).WorkingArea);
         ApplyScale();
         var center = new PixelPoint(old.X + (old.Width - Pixels(_width * factor)) / 2,
                                     old.Y + (old.Height - Pixels(_height * factor)) / 2);
@@ -304,12 +310,26 @@ internal sealed class GlassWindow : Window
         Position(new PixelPoint(x, y), area);
     }
 
+    private void SetDockWidth(Bounds area)
+    {
+        int width = Dock.WidthFor(area.Width, VisualTreeHelper.GetDpi(this).DpiScaleX, _scale);
+        if (width == _width) return;
+        _width = width;
+        _surface.SetWidth(width);
+    }
+
     private void Position(PixelPoint origin, Bounds? onScreen = null)
     {
         var area = onScreen ?? Forms.Screen.FromPoint(origin).WorkingArea;
         // Moving across DPI boundaries changes the actual pixel dimensions.
         for (int pass = 0; pass < 2; pass++)
         {
+            if (_isDock)
+            {
+                int before = _width;
+                SetDockWidth(area);
+                if (before != _width) ApplyScale();
+            }
             int x = Math.Clamp(origin.X, area.Left, Math.Max(area.Left, area.Right - Pixels(_width * _scale)));
             int y = Math.Clamp(origin.Y, area.Top, Math.Max(area.Top, area.Bottom - Pixels(_height * _scale)));
             int padding = Pixels(Pad);

@@ -37,7 +37,8 @@ public partial class App : Application
         _library = new();
         _player = new GlassWindow(300, 300, turntable, State.Record);
         _shelf = new GlassWindow(Library.PanelWidth, Library.PanelHeight, _library, State.Shelf);
-        _dock = new GlassWindow(Dock.PanelWidth, Dock.PanelHeight, new Dock(), State.Dock);
+        int dockWidth = Dock.WidthFor(area.Width, dpi, State.Dock.Scale);
+        _dock = new GlassWindow(dockWidth, Dock.PanelHeight, new Dock(), State.Dock);
         MainWindow = _player;
         _player.Moving += _library.CloseFolder;
         _shelf.Moving += _library.CloseFolder;
@@ -51,7 +52,7 @@ public partial class App : Application
         int left = area.Right - Px(44 + (300 + 18 + Library.PanelWidth) * size);
         _player.ShowWidget(new PixelPoint(left, top + Px((Library.PanelHeight - 300) * size / 2)));
         _shelf.ShowWidget(default, delay: 95, beside: _player);
-        _dock.ShowWidget(new PixelPoint(area.Left + (area.Width - Px(Dock.PanelWidth * State.Dock.Scale)) / 2,
+        _dock.ShowWidget(new PixelPoint(area.Left + (area.Width - Px(dockWidth * State.Dock.Scale)) / 2,
             area.Bottom - Px(32 + Dock.PanelHeight * State.Dock.Scale)), delay: 150);
 
         _tray = new(_player, _shelf, _dock, Quit, _taskbar);

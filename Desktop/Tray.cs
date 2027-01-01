@@ -37,16 +37,7 @@ internal sealed class Tray
         _ = menu.Handle;
         _menu = menu;
         if (_closed) return;
-        icon.MouseDown += (_, _) =>
-        {
-            if (menu.Items.Count == 0) Populate(menu);
-        };
-        menu.Opening += (_, e) =>
-        {
-            if (menu.Items.Count != 0) return;
-            Populate(menu);
-            e.Cancel = false;
-        };
+        Populate(menu);
         icon.Visible = true;
         Forms.Application.Run();
         icon.Visible = false;
@@ -56,7 +47,6 @@ internal sealed class Tray
 
     private void Populate(Forms.ContextMenuStrip menu)
     {
-        menu.Font = new Font("Microsoft YaHei UI", 9.5f);
         var taskbar = new Forms.ToolStripMenuItem("系统任务栏");
         foreach (var (name, style) in new[]
         {
@@ -98,7 +88,7 @@ internal sealed class Tray
             _ui.InvokeAsync(_quit, DispatcherPriority.Send);
             Forms.Application.ExitThread();
         });
-        new MenuStyle().Attach(menu);
+        MenuMotion.Attach(menu);
     }
 
     private Forms.ToolStripMenuItem Finishes()

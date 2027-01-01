@@ -8,12 +8,14 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <ApplicationIcon>Assets\Lyra.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.0.0-alpha.7</Version>
+    <Version>1.0.0-Release.1</Version>
+    <FileVersion>1.0.0.1</FileVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TieredCompilation>false</TieredCompilation>
     <Product>Lyra</Product>
     <Description>Lyra M · 天琴座桌面唱片机、应用夹与 Dock</Description>
     <PublishDir>$(MSBuildProjectDirectory)\dist\</PublishDir>
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**;dist/**</DefaultItemExcludes>
     <DebugType Condition="'$(Configuration)'=='Release'">none</DebugType>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>

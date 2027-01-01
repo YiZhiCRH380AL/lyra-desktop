@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Diagnostics;
+using Microsoft.Win32;
 using Bounds = System.Drawing.Rectangle;
 
 namespace Lyra;
@@ -47,7 +48,7 @@ internal sealed class TaskbarStyler : IDisposable
         }
         else if (mode != TaskbarMaterial.System)
         {
-            _light = MenuStyle.Light(true);
+            _light = LightTheme();
             _watch.Start();
             Update();
         }
@@ -77,7 +78,7 @@ internal sealed class TaskbarStyler : IDisposable
             if (refresh)
             {
                 _nextAccent = now + 3200;
-                _light = MenuStyle.Light(true);
+                _light = LightTheme();
             }
 
             var seen = new HashSet<nint>();
@@ -130,6 +131,17 @@ internal sealed class TaskbarStyler : IDisposable
             App.State.Save();
             App.Notify("当前 Windows 版本未能应用任务栏外观，已尝试还原。");
         }
+    }
+
+    private static bool LightTheme()
+    {
+        try
+        {
+            return Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "SystemUsesLightTheme", 1) is 1;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        { return false; }
     }
 
     private static readonly string[] FlyoutClasses =
