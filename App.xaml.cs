@@ -22,6 +22,7 @@ public partial class App : Application
         if (!_ownsInstance) { Shutdown(); return; }
 
         State = Preferences.Load();
+        State.LiveGlassChanged += LiveGlass.ConfigureAll;
         var area = Forms.Screen.PrimaryScreen!.WorkingArea;
         double dpi = GetDpiForSystem() / 96d;
         int Px(double dips) => (int)Math.Round(dips * dpi);
@@ -56,7 +57,6 @@ public partial class App : Application
         _media = new(track => Dispatcher.InvokeAsync(() => turntable.ShowTrack(track)));
         _media.Start();
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
-        SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
     }
 
     internal static void Notify(string text) => (Current as App)?._tray?.Notify(text);
@@ -72,31 +72,19 @@ public partial class App : Application
         State.Dock.Scale = State.Record.Scale;
     }
 
-    private void OnDisplayChanged(object? sender, EventArgs e) => RefreshDesktop(true);
-    private void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    private void OnDisplayChanged(object? sender, EventArgs e)
     {
-        if (e.Category is UserPreferenceCategory.Desktop or UserPreferenceCategory.General or UserPreferenceCategory.Color)
-            RefreshDesktop(false);
-    }
-
-    private async void RefreshDesktop(bool reposition)
-    {
-        await Task.Run(Wallpaper.Invalidate).ConfigureAwait(false);
         if (Dispatcher.HasShutdownStarted) return;
         _ = Dispatcher.InvokeAsync(() =>
         {
             if (_quitting) return;
-            if (reposition)
-            {
-                _library?.CloseFolder();
-                _player?.Constrain();
-                _shelf?.Constrain();
-                _dock?.Constrain();
-            }
+            _library?.CloseFolder();
+            _player?.Constrain();
+            _shelf?.Constrain();
+            _dock?.Constrain();
             _player?.RefreshGlass(true);
             _shelf?.RefreshGlass(true);
             _dock?.RefreshGlass(true);
-            _library?.RefreshGlass();
         });
     }
 
@@ -119,7 +107,7 @@ public partial class App : Application
         if (_ownsInstance)
         {
             SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
-            SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
+            State.LiveGlassChanged -= LiveGlass.ConfigureAll;
             _media?.Dispose();
             _tray?.Close();
             _instance.ReleaseMutex();

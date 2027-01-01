@@ -9,7 +9,7 @@ internal static class Motion
         public SpringCurve() => EasingMode = EasingMode.EaseIn;
         protected override Freezable CreateInstanceCore() => new SpringCurve();
         private static double Offset(double t) =>
-            Math.Exp(-7.4 * t) * (Math.Cos(8.6 * t) + 7.4 / 8.6 * Math.Sin(8.6 * t));
+            Math.Exp(-6.5 * t) * (Math.Cos(9.8 * t) + 6.5 / 9.8 * Math.Sin(9.8 * t));
         protected override double EaseInCore(double t) => (1 - Offset(t)) / (1 - Offset(1));
     }
 

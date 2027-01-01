@@ -1,14 +1,14 @@
-using Bounds = System.Drawing.Rectangle;
 using ShapePath = System.Windows.Shapes.Path;
 
 namespace Lyra;
 
-// The main pane and small folder lenses sample one frozen monitor texture.
-// Altering the crop is sufficient for a drag. No screen capture or per-frame
-// CPU pixel buffer is involved.
+// All folder lenses share the containing pane's live texture.
 internal sealed class LiquidSurface : Grid
 {
-    private readonly ImageBrush _map = new() { Stretch = Stretch.Fill };
+    private readonly MatrixTransform _projection = new();
+    private readonly ImageBrush _map = new() { ViewportUnits = BrushMappingMode.Absolute };
+    private Backdrop? _source;
+    private Matrix _toPixels;
     private readonly GlassEffect? _effect;
     private readonly Grid _face;
     private readonly ShapePath? _fallbackRim;
@@ -16,12 +16,11 @@ internal sealed class LiquidSurface : Grid
     private readonly Border _image;
     private readonly TranslateTransform _parallax = new();
     private readonly Border _halo;
+    private readonly TranslateTransform _sweep = new();
     private readonly RadialGradientBrush _light = new(Design.ColorOf("#48FFFFFF"), Colors.Transparent);
     private readonly bool _small;
     private LiquidSurface? _parent;
     internal event Action? ViewChanged;
-    private (Bounds screen, Bounds pane)? _last;
-    private int _request;
 
     public LiquidSurface(int width, int height, double radius, UIElement content, bool small = false)
     {
@@ -34,10 +33,11 @@ internal sealed class LiquidSurface : Grid
         Children.Add(GlassContour.OuterShadow(shape, small));
         var face = _face = new Grid { Clip = shape, Background = Brushes.Transparent };
         Children.Add(face);
-        _image = new Border { Background = _map, IsHitTestVisible = false, Opacity = 0 };
+        _map.Transform = _projection;
+        _image = new Border { Background = Design.Brush("#01000000"), IsHitTestVisible = false };
         if (_effect != null) _image.Effect = _effect;
         face.Children.Add(_image);
-        // Very low-alpha glints keep the shape draggable on flat wallpapers,
+        // Very low-alpha glints keep the shape draggable on flat backgrounds,
         // even while an image is loading or GPU effects are unavailable.
         face.Children.Add(new Border
         {
@@ -47,6 +47,21 @@ internal sealed class LiquidSurface : Grid
         });
         _halo = new Border { Background = _light, Opacity = 0, IsHitTestVisible = false };
         face.Children.Add(_halo);
+        if (!small)
+        {
+            var sheen = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0), EndPoint = height > width ? new Point(.24, 1) : new Point(1, .24),
+                RelativeTransform = _sweep,
+                GradientStops =
+                {
+                    new(Colors.Transparent, .27), new(Design.ColorOf("#29FFFFFF"), .46),
+                    new(Design.ColorOf("#06FFFFFF"), .52), new(Colors.Transparent, .71)
+                }
+            };
+            _sweep.X = _sweep.Y = 1;
+            face.Children.Add(new Border { Background = sheen, IsHitTestVisible = false });
+        }
         face.Children.Add(new Grid { RenderTransform = _parallax, Children = { content } });
         if (_effect == null) face.Children.Add(_fallbackRim = new ShapePath
         {
@@ -66,7 +81,7 @@ internal sealed class LiquidSurface : Grid
             Unloaded += Disconnect;
             return;
         }
-        MouseEnter += (_, _) => Highlight(true);
+        MouseEnter += (_, _) => { Highlight(true); Sweep(); };
         MouseLeave += (_, _) => { Highlight(false); if (Mouse.LeftButton != MouseButtonState.Pressed) Press(false); };
         MouseMove += (_, e) => Follow(e.GetPosition(this));
         PreviewMouseLeftButtonDown += (_, e) => { Ripple(e.GetPosition(this)); Press(true); };
@@ -106,7 +121,19 @@ internal sealed class LiquidSurface : Grid
             Motion.Fade(_image, diffusion, animate ? 330 : 0);
     }
 
-    public void Form(bool opening, int delay = 0) => _effect?.Form(opening, delay);
+    private void Sweep(int delay = 0)
+    {
+        if (!Motion.Enabled || _small) return;
+        var axis = Height > Width ? TranslateTransform.YProperty : TranslateTransform.XProperty;
+        _sweep.X = _sweep.Y = 0;
+        Motion.Move(_sweep, axis, 1, 970, -.82, delay, spring: false);
+    }
+
+    public void Form(bool opening, int delay = 0)
+    {
+        _effect?.Form(opening, delay);
+        if (opening) Sweep(delay + 110);
+    }
 
     // Sample the final layout even while the folder or a label is springing in.
     // TranslatePoint would include the transient animated scale and offset.
@@ -125,11 +152,8 @@ internal sealed class LiquidSurface : Grid
 
     internal (double average, int range)? LightUnder(Rect region)
     {
-        if (_texture == null || _map.ImageSource == null) return null;
-        var crop = _map.Viewbox;
-        double dx = crop.Width / Width, dy = crop.Height / Height;
-        return _texture.LightUnder(new Rect(crop.X + region.X * dx, crop.Y + region.Y * dy,
-            region.Width * dx, region.Height * dy));
+        region.Transform(_toPixels);
+        return _source?.LightUnder(region);
     }
 
     private void Connect(object sender, RoutedEventArgs e)
@@ -154,17 +178,15 @@ internal sealed class LiquidSurface : Grid
 
     private void CropFolder()
     {
-        if (_parent?._map.ImageSource == null || _parent.RestingPosition(this) is not { } origin) return;
-        var box = _parent._map.Viewbox;
-        var dx = box.Width / _parent.Width;
-        var dy = box.Height / _parent.Height;
-        SetCrop(_parent._map.ImageSource, new Rect(box.X + origin.X * dx, box.Y + origin.Y * dy, Width * dx, Height * dy));
+        if (_parent?._source is { } source && _parent.RestingPosition(this) is { } pos &&
+            pos.Y + Height >= 0 && pos.Y <= _parent.Height) Project(source);
+        else ClearBackdrop();
     }
 
     public void Highlight(bool on)
     {
         _effect?.Highlight(on);
-        Motion.Fade(_halo, on ? (_effect == null ? .29 : .095) : 0, on ? 180 : 370);
+        Motion.Fade(_halo, on ? (_effect == null ? .46 : .25) : 0, on ? 155 : 410);
         if (on) return;
         Motion.Move(_parallax, TranslateTransform.XProperty, 0, 460);
         Motion.Move(_parallax, TranslateTransform.YProperty, 0, 460);
@@ -178,7 +200,7 @@ internal sealed class LiquidSurface : Grid
         var at = Normalize(p);
         _light.Center = _light.GradientOrigin = at;
         _effect?.PointAt(at);
-        double amount = _small ? 6 : 4;
+        double amount = _small ? 8 : 9;
         if (!_small && Height != Width) return;
         _parallax.BeginAnimation(TranslateTransform.XProperty, null);
         _parallax.BeginAnimation(TranslateTransform.YProperty, null);
@@ -189,51 +211,40 @@ internal sealed class LiquidSurface : Grid
     public void Press(bool held) => _effect?.Press(held);
     public void Ripple(Point p) => _effect?.Ripple(Normalize(p));
 
-    private void SetCrop(ImageSource texture, Rect box)
+    public void ClearBackdrop()
     {
-        if (_map.ImageSource == texture && _map.Viewbox == box) return;
-        bool first = _map.ImageSource == null;
-        _map.ImageSource = texture;
-        _map.Viewbox = box;
-        if (first)
-        {
-            if (_effect != null) Motion.Fade(_image, 1, 190);
-            else ApplyFinish(true);
-        }
+        if (_source == null) return;
+        _source = null;
+        _map.ImageSource = null;
+        _image.Background = Design.Brush("#01000000");
         ViewChanged?.Invoke();
     }
 
-    public async void Refract(Bounds monitor, Bounds pane, bool force)
+    // Invert the full visual-to-desktop transform. This includes DPI, the
+    // Viewbox, animated rotation/stretch, and scroll offsets in folder tiles.
+    public void Project(Backdrop source, bool changed = false)
     {
-        if (!force && _last == (monitor, pane)) return;
-        bool reload = force || _last?.screen != monitor || _texture == null;
-        _last = (monitor, pane);
-        if (reload && (!_loading || force || _target != monitor))
+        if (source.Texture is not { } texture || !IsLoaded || PresentationSource.FromVisual(this) == null) return;
+        var p = PointToScreen(default);
+        var x = (PointToScreen(new Point(Width, 0)) - p) / Width;
+        var y = (PointToScreen(new Point(0, Height)) - p) / Height;
+        var matrix = new Matrix(x.X, x.Y, y.X, y.Y, p.X - source.Area.X, p.Y - source.Area.Y);
+        if (!matrix.HasInverse) return;
+        if (_map.ImageSource != texture || matrix != _toPixels)
         {
-            int request = ++_request;
-            _target = monitor;
-            _loading = true;
-            try
+            _source = source;
+            _toPixels = matrix;
+            matrix.Invert();
+            _projection.Matrix = matrix;
+            if (_map.ImageSource != texture)
             {
-                var texture = await Task.Run(() => Wallpaper.For(monitor));
-                if (request != _request) return;
-                _texture = texture;
+                _map.Viewport = new Rect(0, 0, texture.PixelWidth, texture.PixelHeight);
+                _map.ImageSource = texture;
+                _image.Background = _map;
+                if (_effect == null) ApplyFinish(false);
             }
-            catch (Exception e) when (e is not OutOfMemoryException)
-            {
-                System.Diagnostics.Trace.WriteLine(e);
-                return;
-            }
-            finally { if (request == _request) _loading = false; }
+            changed = true;
         }
-        if (_loading || _texture == null || !IsLoaded || _last is not { } current) return;
-        var pos = current.pane;
-        double w = _texture.Width, h = _texture.Height;
-        SetCrop(_texture.Texture, new Rect((pos.Left - current.screen.Left) / w,
-            (pos.Top - current.screen.Top) / h, pos.Width / w, pos.Height / h));
+        if (changed) ViewChanged?.Invoke();
     }
-
-    private Bounds _target;
-    private Wallpaper? _texture;
-    private bool _loading;
 }

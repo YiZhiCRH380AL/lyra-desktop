@@ -27,6 +27,14 @@ internal sealed class Tray
     {
         using var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(Finishes());
+        var live = new Forms.ToolStripMenuItem("实时折射") { CheckOnClick = true, Checked = App.State.LiveGlass,
+            ToolTipText = "在本机取样组件背后的屏幕区域。需要截图或录制 Lyra 时请关闭。" };
+        live.Click += (_, _) =>
+        {
+            bool enabled = live.Checked;
+            _ui.InvokeAsync(() => App.State.ChangeLiveGlass(enabled));
+        };
+        menu.Items.Add(live);
         menu.Items.Add(Topmost());
         menu.Items.Add(Sizes("唱片机大小", _record));
         menu.Items.Add(Sizes("应用区大小", _library));

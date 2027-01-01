@@ -61,7 +61,7 @@ internal sealed class GlassInk
         if (_label is TextBlock block)
             span = Math.Min(span, Math.Max(32, block.Text.Length * block.FontSize * .83));
         var region = new Rect(offset.X - span * .5, offset.Y - 7, span, 14);
-        if (_surface.LightUnder(region) is not { } light) return;
+        var light = _surface.LightUnder(region) ?? (average: 0d, range: 255);
 
         // Use different entry/exit thresholds to avoid flicker while dragging.
         bool dark = light.average > (_dark switch { true => 110, false => 139, null => 124 });

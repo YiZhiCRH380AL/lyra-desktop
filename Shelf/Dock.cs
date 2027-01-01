@@ -61,7 +61,7 @@ internal sealed class Dock : Grid
 
     private void AddTile(string item, int delay)
     {
-        var tile = new Tile(Launcher.Icon(item, 54), Launcher.Name(item), Step, 72,
+        var tile = new Tile(Launcher.Icon(item, 54), Launcher.Name(item), Step, PanelHeight,
             () => Launcher.Open(item), showLabel: false);
         var remove = new MenuItem { Header = "从 Dock 移除" };
         remove.Click += (_, _) =>

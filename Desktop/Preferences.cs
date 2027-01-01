@@ -28,9 +28,19 @@ internal sealed class Preferences
     public GlassFinish Finish { get; set; } = GlassFinish.Clear;
     public int LayoutVersion { get; set; }
     public bool AlwaysOnTop { get; set; }
+    public bool LiveGlass { get; set; } = true;
     public List<string> DockItems { get; set; } = [Launcher.Edge, Launcher.Explorer];
     public event Action? FinishChanged;
     public event Action? AlwaysOnTopChanged;
+    public event Action? LiveGlassChanged;
+
+    public void ChangeLiveGlass(bool value)
+    {
+        if (LiveGlass == value) return;
+        LiveGlass = value;
+        LiveGlassChanged?.Invoke();
+        Save();
+    }
 
     public void ChangeFinish(GlassFinish finish)
     {

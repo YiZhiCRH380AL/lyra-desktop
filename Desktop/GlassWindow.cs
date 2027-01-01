@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Diagnostics;
 using System.Windows.Interop;
 using Bounds = System.Drawing.Rectangle;
 using PixelPoint = System.Drawing.Point;
@@ -11,7 +12,8 @@ internal sealed class GlassWindow : Window
     private readonly LiquidSurface _surface;
     private readonly Placement? _placement;
     private readonly Viewbox _frame;
-    private readonly DispatcherTimer _redraw;
+    private readonly LiveGlass _glass;
+    internal bool Dragging => _dragging;
     private int _width;
     private readonly int _height;
     private double _scale;
@@ -49,30 +51,40 @@ internal sealed class GlassWindow : Window
         _frame = new Viewbox { Child = _surface, Margin = new(Pad), Stretch = Stretch.Fill };
         _frame.RenderTransform = new TransformGroup { Children = { _stretch, _tilt, _offset } };
         Content = _frame;
-        _redraw = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(15) };
-        _redraw.Tick += (_, _) => { _redraw.Stop(); RefreshGlass(); };
-        LocationChanged += (_, _) => ScheduleRedraw();
-        SizeChanged += (_, _) => ScheduleRedraw();
-        DpiChanged += (_, _) => ScheduleRedraw();
-        Loaded += (_, _) => ScheduleRedraw();
+        _glass = new LiveGlass(this, _surface);
+        SourceInitialized += (_, _) => _glass.Attach(Hwnd);
+        LocationChanged += (_, _) => _glass.Wake();
+        SizeChanged += (_, _) => _glass.Wake();
+        DpiChanged += (_, _) => _glass.Wake(true);
+        Loaded += (_, _) =>
+        {
+            LiveGlass.ConfigureAll();
+            _glass.Wake();
+        };
+        MouseEnter += (_, _) => _glass.Wake();
+        IsVisibleChanged += (_, _) => _glass.Wake();
         Closed += (_, _) =>
         {
             _shown = false;
-            _redraw.Stop();
+            CompositionTarget.Rendering -= MoveWidget;
+            _glass.Close();
             App.State.AlwaysOnTopChanged -= ApplyAlwaysOnTop;
         };
         App.State.AlwaysOnTopChanged += ApplyAlwaysOnTop;
         if (placement != null)
         {
             MouseLeftButtonDown += BeginDrag;
-            MouseMove += MoveWidget;
             MouseLeftButtonUp += (_, _) => EndDrag();
             LostMouseCapture += (_, _) => { if (!IsMouseCaptured) EndDrag(); };
         }
         ApplyScale();
     }
 
-    private void ApplyAlwaysOnTop() => Topmost = App.State.AlwaysOnTop;
+    private void ApplyAlwaysOnTop()
+    {
+        Topmost = App.State.AlwaysOnTop;
+        _glass.Wake();
+    }
 
     public Bounds Pane
     {
@@ -136,6 +148,7 @@ internal sealed class GlassWindow : Window
     {
         if (_dismissing || !_shown) return;
         _dismissing = true;
+        _glass.Wake();
         IsHitTestVisible = false;
         _surface.Form(false);
         Motion.Move(_stretch, ScaleTransform.ScaleXProperty, .2, 235, spring: false);
@@ -149,42 +162,60 @@ internal sealed class GlassWindow : Window
         if (e.Handled || e.ButtonState != MouseButtonState.Pressed || !CaptureMouse()) return;
         Moving?.Invoke();
         _dragging = true;
+        CompositionTarget.Rendering += MoveWidget;
+        _glass.AfterDragHandler();
         e.Handled = true;
         GetWindowRect(Hwnd, out var rect);
         _previous = Forms.Cursor.Position;
         _grab = new(_previous.X - rect.Left, _previous.Y - rect.Top);
-        _lastMove = Environment.TickCount64;
+        _lastMove = Stopwatch.GetTimestamp();
         _surface.Press(true);
-        Motion.Move(_stretch, ScaleTransform.ScaleXProperty, 1.033, 290);
-        Motion.Move(_stretch, ScaleTransform.ScaleYProperty, 1.026, 290);
+        Motion.Move(_stretch, ScaleTransform.ScaleXProperty, 1 + Math.Min(.055, 30 / (_width * _scale)), 320);
+        Motion.Move(_stretch, ScaleTransform.ScaleYProperty, 1.047, 350);
         _tilt.BeginAnimation(RotateTransform.AngleProperty, null);
         _offset.BeginAnimation(TranslateTransform.XProperty, null);
         _offset.BeginAnimation(TranslateTransform.YProperty, null);
     }
 
-    private void MoveWidget(object sender, MouseEventArgs e)
+    private void MoveWidget(object? sender, EventArgs e)
     {
         if (!_dragging || !_shown) return;
-        if (e.LeftButton != MouseButtonState.Pressed) { EndDrag(); return; }
+        UpdatePosition();
+        if (Mouse.LeftButton != MouseButtonState.Pressed) EndDrag();
+    }
+
+    private void UpdatePosition()
+    {
         var mouse = Forms.Cursor.Position;
-        if (mouse == _previous) return;
-        long now = Environment.TickCount64;
-        double dt = Math.Max(6, now - _lastMove);
+        if (mouse == _previous)
+        {
+            if (Motion.Enabled)
+            {
+                _tilt.Angle *= .8;
+                _offset.X *= .8;
+                _offset.Y *= .8;
+            }
+            return;
+        }
+        long now = Stopwatch.GetTimestamp();
+        double dt = Math.Max(4, Stopwatch.GetElapsedTime(_lastMove, now).TotalMilliseconds);
         double vx = Math.Clamp((mouse.X - _previous.X) / dt, -2.5, 2.5);
         double vy = Math.Clamp((mouse.Y - _previous.Y) / dt, -2.5, 2.5);
         _previous = mouse;
         _lastMove = now;
         SetWindowPos(Hwnd, 0, mouse.X - _grab.X, mouse.Y - _grab.Y, 0, 0, 0x0015);
         if (!Motion.Enabled) return;
-        _tilt.Angle = .68 * _tilt.Angle + .32 * vx * .88;
-        _offset.X = .72 * _offset.X - 1.08 * vx;
-        _offset.Y = .72 * _offset.Y - 1.08 * vy;
+        _tilt.Angle = .68 * _tilt.Angle + .32 * vx * (_width > 400 ? .62 : 1.35);
+        _offset.X = .72 * _offset.X - 1.32 * vx;
+        _offset.Y = .72 * _offset.Y - 1.32 * vy;
     }
 
     private void EndDrag()
     {
         if (!_dragging) return;
+        CompositionTarget.Rendering -= MoveWidget;
         _dragging = false;
+        if (_shown && IsMouseCaptured) UpdatePosition();
         if (IsMouseCaptured) ReleaseMouseCapture();
         if (!_shown) return;
         _surface.Press(false);
@@ -289,20 +320,10 @@ internal sealed class GlassWindow : Window
             _placement.Scale = _scale;
             App.State.Save();
         }
-        ScheduleRedraw();
+        _glass.Wake();
     }
 
-    private void ScheduleRedraw()
-    {
-        if (_shown && !_redraw.IsEnabled) _redraw.Start();
-    }
-
-    public void RefreshGlass(bool force = false)
-    {
-        if (!_shown || !_surface.IsLoaded) return;
-        var pane = Pane;
-        _surface.Refract(Forms.Screen.FromRectangle(pane).Bounds, pane, force);
-    }
+    public void RefreshGlass(bool force = false) => _glass.Wake(force);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect { public int Left, Top, Right, Bottom; }

@@ -7,12 +7,14 @@ internal sealed class Tile : Border
     private readonly TranslateTransform _lift = new();
     private readonly LiquidSurface? _folder;
     private readonly Border _highlight;
+    private readonly bool _dock;
     private bool _receiving;
 
     public Tile(FrameworkElement icon, string text, double width, double height,
         Action select, bool showLabel = true)
     {
         _folder = icon as LiquidSurface;
+        _dock = !showLabel;
         Width = width;
         Height = height;
         Background = Brushes.Transparent;
@@ -37,7 +39,7 @@ internal sealed class Tile : Border
         {
             Background = Design.Gradient(1.34, ("#66FFFFFF", 0), ("#26E2F7FF", 1)),
             BorderBrush = Design.Brush("#70FFFFFF"), BorderThickness = new(.85), CornerRadius = new(21),
-            Margin = new(3, 0, 3, 0), Opacity = 0, IsHitTestVisible = false
+            Margin = new(3, _dock ? 8 : 0, 3, _dock ? 8 : 0), Opacity = 0, IsHitTestVisible = false
         };
         Child = new Grid { Children = { _highlight, panel } };
         MouseEnter += (_, _) => Hover(true);
@@ -52,7 +54,7 @@ internal sealed class Tile : Border
             CaptureMouse();
             _folder?.Press(true);
             if (_folder != null) _folder.Ripple(e.GetPosition(_folder));
-            Pose(.91, .86, 3, 0, 155);
+            Pose(.86, .78, 4, 0, 150);
         };
         MouseLeftButtonUp += (_, e) =>
         {
@@ -60,7 +62,6 @@ internal sealed class Tile : Border
             e.Handled = true;
             ReleaseMouseCapture();
             if (!IsMouseOver) return;
-            Pose(1.09, 1.09, -3, 0, 440);
             select();
         };
         LostMouseCapture += (_, _) =>
@@ -76,10 +77,28 @@ internal sealed class Tile : Border
 
     private void Hover(bool active)
     {
+        if (_dock && Parent is StackPanel strip && strip.Children.Contains(this))
+        {
+            int index = strip.Children.IndexOf(this);
+            Nudge(index - 1, -1);
+            Nudge(index + 1, 1);
+            void Nudge(int i, int direction)
+            {
+                if (i < 0 || i >= strip.Children.Count || strip.Children[i] is not Tile neighbor) return;
+                Motion.Move(neighbor._lift, TranslateTransform.XProperty, active ? 3 * direction : 0, 340);
+                if (!neighbor.IsMouseOver && !neighbor.IsMouseCaptured)
+                {
+                    double zoom = active ? 1.065 : 1;
+                    neighbor.Pose(zoom, zoom, active ? -1.7 : 0, 0, 380);
+                }
+            }
+        }
         _folder?.Highlight(active);
-        Motion.Fade(_highlight, active && _folder == null ? .57 : 0, active ? 150 : 230);
-        if (IsMouseCaptured && active) Pose(.91, .86, 3, 0, 155);
-        else if (active) Pose(1.095, 1.095, -3, _folder == null ? 0 : -2.2, 380);
+        Motion.Fade(_highlight, active && _folder == null ? .76 : 0, active ? 150 : 230);
+        if (IsMouseCaptured && active) Pose(.86, .78, 4, 0, 150);
+        else if (active && _dock) Pose(1.235, 1.235, -4.5, 0, 420);
+        else if (active && _folder != null) Pose(1.115, 1.115, -2, -3.8, 370);
+        else if (active) Pose(1.17, 1.17, -3.5, 0, 390);
         else Pose(1, 1, 0, 0, 460);
     }
 

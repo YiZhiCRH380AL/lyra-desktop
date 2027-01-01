@@ -240,6 +240,4 @@ internal sealed class Library : Grid
         _release?.Invoke();
         closing?.Dismiss();
     }
-
-    public void RefreshGlass() => _flyout?.RefreshGlass(true);
 }

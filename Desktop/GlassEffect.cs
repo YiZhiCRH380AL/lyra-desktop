@@ -76,7 +76,7 @@ internal sealed class GlassEffect : ShaderEffect
     {
         if (!Motion.Enabled) return;
         SetValue(OriginProperty, normalized);
-        BeginAnimation(WaveProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(660))
-            { FillBehavior = FillBehavior.Stop, EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+        BeginAnimation(WaveProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(610))
+            { FillBehavior = FillBehavior.Stop, EasingFunction = new PowerEase { Power = 1.35, EasingMode = EasingMode.EaseOut } });
     }
 }
