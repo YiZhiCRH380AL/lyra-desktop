@@ -2,8 +2,12 @@ namespace Lyra;
 
 internal sealed class Library : Grid
 {
-    public const int PanelWidth = 344, PanelHeight = 238;
-    private readonly WrapPanel _tiles = new() { Width = 300, HorizontalAlignment = HorizontalAlignment.Center };
+    public const int PanelWidth = 300, PanelHeight = 238;
+    private const int CellWidth = 88, CellHeight = 104;
+    private readonly WrapPanel _tiles = new()
+    {
+        ItemWidth = CellWidth, ItemHeight = CellHeight, HorizontalAlignment = HorizontalAlignment.Center
+    };
     private readonly TextBlock _hint = Design.Label("拖入应用或快捷方式", 15);
     private readonly ScrollViewer _scroll;
     private GlassWindow? _flyout;
@@ -16,7 +20,7 @@ internal sealed class Library : Grid
         Width = PanelWidth;
         Height = PanelHeight;
         Background = Brushes.Transparent;
-        _scroll = ListView(_tiles, 208);
+        _scroll = ListView(_tiles, 2 * CellHeight);
         GlassInk.Attach(_hint);
         Children.Add(_scroll);
         Children.Add(_hint);
@@ -82,13 +86,11 @@ internal sealed class Library : Grid
     {
         _hint.Visibility = Groups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _tiles.Children.Clear();
-        _tiles.ItemWidth = 100;
-        _tiles.ItemHeight = 104;
-        _tiles.Width = 100 * Math.Clamp(Groups.Count, 1, 3);
+        _tiles.Width = CellWidth * Math.Clamp(Groups.Count, 1, 3);
         foreach (var group in Groups)
         {
             Tile? tile = null;
-            tile = new(Tile.FolderIcon(group), group.Name, 100, 104, () => Toggle(group, tile!));
+            tile = new(Tile.FolderIcon(group), group.Name, CellWidth, CellHeight, () => Toggle(group, tile!));
             tile.AcceptApps(files => Append(group, files));
             var remove = new MenuItem { Header = "从应用区移除文件夹" };
             remove.Click += (_, _) =>
@@ -115,7 +117,7 @@ internal sealed class Library : Grid
     private void Toggle(AppGroup group, Tile tile)
     {
         bool same = _active == group;
-        var center = tile.PointToScreen(new Point(50, 52));
+        var center = tile.PointToScreen(new Point(tile.ActualWidth / 2, tile.ActualHeight / 2));
         CloseFolder();
         if (same) return;
         var host = (GlassWindow)Window.GetWindow(this);

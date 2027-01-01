@@ -25,6 +25,7 @@ internal sealed class Preferences
     public Placement Record { get; set; } = new();
     public Placement Shelf { get; set; } = new();
     public GlassFinish Finish { get; set; } = GlassFinish.Clear;
+    public int LayoutVersion { get; set; }
     public event Action? FinishChanged;
 
     public void ChangeFinish(GlassFinish finish)

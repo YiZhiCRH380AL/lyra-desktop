@@ -28,6 +28,7 @@ internal sealed class Tray
         menu.Items.Add(Finishes());
         menu.Items.Add(Sizes("唱片机大小", _record));
         menu.Items.Add(Sizes("应用区大小", _library));
+        menu.Items.Add("应用区对齐唱片机", null, (_, _) => _ui.InvokeAsync(() => _library.AlignTo(_record)));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出 Lyra", null, (_, _) =>
         {
@@ -73,12 +74,9 @@ internal sealed class Tray
         foreach (var percent in new[] { 70, 85, 100, 115, 130, 150 })
         {
             double factor = percent / 100d;
-            var item = new Forms.ToolStripMenuItem($"{percent}%") { Checked = Math.Abs(widget.Scale - factor) < .001 };
-            item.Click += (_, _) =>
-            {
-                foreach (Forms.ToolStripMenuItem option in group.DropDownItems) option.Checked = option == item;
-                _ui.InvokeAsync(() => widget.ResizeTo(factor));
-            };
+            var item = new Forms.ToolStripMenuItem($"{percent}%");
+            group.DropDownOpening += (_, _) => item.Checked = Math.Abs(widget.Scale - factor) < .001;
+            item.Click += (_, _) => _ui.InvokeAsync(() => widget.ResizeTo(factor));
             group.DropDownItems.Add(item);
         }
         return group;

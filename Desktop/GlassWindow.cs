@@ -73,13 +73,13 @@ internal sealed class GlassWindow : Window
         }
     }
 
-    public void ShowWidget(PixelPoint initial)
+    public void ShowWidget(PixelPoint initial, int delay = 0)
     {
         var origin = _placement is { X: int x, Y: int y } ? new PixelPoint(x, y) : initial;
         Show();
         _shown = true;
         Position(origin);
-        Reveal(.5, _width == Library.PanelWidth ? 95 : 0);
+        Reveal(.5, delay);
     }
 
     public void ShowBeside(Bounds parent, int rowCenter)
@@ -212,6 +212,26 @@ internal sealed class GlassWindow : Window
     public void Constrain()
     {
         if (_shown) Position(Pane.Location, Forms.Screen.FromRectangle(Pane).WorkingArea);
+    }
+
+    public void AlignTo(GlassWindow other)
+    {
+        if (!_shown || !other._shown) return;
+        Moving?.Invoke();
+        var current = Pane;
+        var target = other.Pane;
+        var area = Forms.Screen.FromRectangle(target).WorkingArea;
+        _scale = other.Scale;
+        ApplyScale();
+        int y = current.Top;
+        int height = other.Pixels(_height * _scale);
+        if (y < area.Top || y + height > area.Bottom || (y < target.Bottom && y + height > target.Top))
+        {
+            int gap = other.Pixels(22 * _scale);
+            y = area.Bottom - target.Bottom >= height + gap || area.Bottom - target.Bottom >= target.Top - area.Top
+                ? target.Bottom + gap : target.Top - gap - height;
+        }
+        Position(new PixelPoint(target.Left, y), area);
     }
 
     private void Position(PixelPoint origin, Bounds? onScreen = null)

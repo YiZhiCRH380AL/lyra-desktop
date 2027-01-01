@@ -30,9 +30,10 @@ public partial class App : Application
             double fit = area.Height >= Px(600) ? 1 : area.Height >= Px(490) ? .85 : .70;
             State.Record.Scale = State.Shelf.Scale = fit;
         }
+        MigrateAlignedShelf();
         var turntable = new Turntable();
         _library = new();
-        _player = new GlassWindow(300, 300, turntable, State.Record);
+        _player = new GlassWindow(Library.PanelWidth, Library.PanelWidth, turntable, State.Record);
         _shelf = new GlassWindow(Library.PanelWidth, Library.PanelHeight, _library, State.Shelf);
         MainWindow = _player;
         _player.Moving += _library.CloseFolder;
@@ -42,9 +43,9 @@ public partial class App : Application
 
         double size = State.Record.Scale;
         int y = area.Top + Math.Clamp((area.Height - Px(560 * size)) / 2, 0, Px(82));
-        int center = area.Right - Px(44 + Library.PanelWidth * size / 2);
-        _player.ShowWidget(new PixelPoint(center - Px(150 * size), y));
-        _shelf.ShowWidget(new PixelPoint(center - Px(Library.PanelWidth * size / 2), y + Px(322 * size)));
+        int left = area.Right - Px(44 + Library.PanelWidth * size);
+        _player.ShowWidget(new PixelPoint(left, y));
+        _shelf.ShowWidget(new PixelPoint(left, y + Px((Library.PanelWidth + 22) * size)), delay: 95);
 
         _tray = new(_player, _shelf, Quit);
         _media = new(track => Dispatcher.InvokeAsync(() => turntable.ShowTrack(track)));
@@ -54,6 +55,24 @@ public partial class App : Application
     }
 
     internal static void Notify(string text) => (Current as App)?._tray?.Notify(text);
+
+    private static void MigrateAlignedShelf()
+    {
+        if (State.LayoutVersion >= 1) return;
+        State.LayoutVersion = 1;
+        // Older shelves were 44 DIPs wider. Only migrate a vertical stack,
+        // leaving side-by-side and separate-monitor layouts where they were.
+        if (State.Record is { X: int x, Y: int y } && State.Shelf is { X: int sx, Y: int sy })
+        {
+            var display = Forms.Screen.FromPoint(new PixelPoint(x, y));
+            if (display.Bounds.Contains(sx, sy) && Math.Abs(sx - x) < Math.Abs(sy - y))
+            {
+                State.Shelf.X = x;
+                State.Shelf.Scale = State.Record.Scale;
+            }
+        }
+        State.Save();
+    }
 
     private void OnDisplayChanged(object? sender, EventArgs e) => RefreshDesktop(true);
     private void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
