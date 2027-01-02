@@ -214,7 +214,7 @@ internal sealed class Dock : Grid
         _from = _to = _icons.Children.IndexOf(child);
         Focusable = true;
         Focus();
-        if (child is Tile tile) tile.DockPress(true);
+        if (child is Tile tile) tile.SetHeld(true);
     }
 
     private void Drag(object sender, MouseEventArgs e)
@@ -231,7 +231,7 @@ internal sealed class Dock : Grid
             Cursor = Cursors.SizeWE;
             SetZIndex(_pressed, 1);
             ((TranslateTransform)_pressed.RenderTransform).BeginAnimation(TranslateTransform.XProperty, null);
-            if (_pressed is Tile tile) tile.DockPress(false, lifting: true);
+            if (_pressed is Tile tile) tile.SetHeld(false, lifting: true);
             if (_scroll.ScrollableWidth > 0) _edgeScroll.Start();
         }
         PreviewOrder(at);
@@ -283,7 +283,7 @@ internal sealed class Dock : Grid
         if (IsMouseCaptured) ReleaseMouseCapture();
         if (!_sorting)
         {
-            if (child is Tile clicked) clicked.DockPress(false);
+            if (child is Tile clicked) clicked.SetHeld(false);
             return;
         }
         _sorting = false;
@@ -311,6 +311,6 @@ internal sealed class Dock : Grid
             _icons.Children.Insert(destination, child);
             App.State.Save();
         }
-        if (child is Tile moved) moved.DockPress(false);
+        if (child is Tile moved) moved.SetHeld(false);
     }
 }

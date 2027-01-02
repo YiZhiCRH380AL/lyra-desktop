@@ -9,12 +9,14 @@ internal sealed class Tile : Border
     private readonly Border _highlight;
     private readonly bool _dock;
     private bool _receiving;
-    private bool _dockHeld;
+    private bool _held;
+    private readonly Action _select;
 
     public Tile(FrameworkElement icon, string text, double width, double height,
         Action select, bool showLabel = true)
     {
         _folder = icon as LiquidSurface;
+        _select = select;
         _dock = !showLabel;
         Width = width;
         Height = height;
@@ -64,7 +66,7 @@ internal sealed class Tile : Border
             e.Handled = true;
             ReleaseMouseCapture();
             if (!IsMouseOver) return;
-            select();
+            Activate();
         };
         LostMouseCapture += (_, _) =>
         {
@@ -73,14 +75,16 @@ internal sealed class Tile : Border
         };
         KeyDown += (_, e) =>
         {
-            if (e.Key is Key.Enter or Key.Space) { e.Handled = true; select(); }
+            if (e.Key is Key.Enter or Key.Space) { e.Handled = true; Activate(); }
         };
     }
 
-    public void DockPress(bool held, bool lifting = false)
+    public void Activate() => _select();
+
+    public void SetHeld(bool held, bool lifting = false)
     {
         if (held) Hover(false);
-        _dockHeld = held || lifting;
+        _held = held || lifting;
         if (lifting) Pose(1.15, 1.15, -4, -3, 240);
         else if (held) Pose(.86, .78, 4, 0, 150);
         else Hover(IsMouseOver);
@@ -88,7 +92,7 @@ internal sealed class Tile : Border
 
     private void Hover(bool active)
     {
-        if (_dockHeld) return;
+        if (_held) return;
         if (_dock && Parent is StackPanel strip && strip.Children.Contains(this))
         {
             int index = strip.Children.IndexOf(this);

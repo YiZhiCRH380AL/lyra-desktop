@@ -79,7 +79,11 @@ internal sealed class GlassWindow : Window
         };
         LocationChanged += (_, _) => _glass.Wake();
         SizeChanged += (_, _) => _glass.Wake();
-        DpiChanged += (_, _) => _glass.Wake(true);
+        DpiChanged += (_, _) =>
+        {
+            _glass.Wake(true);
+            if (_isDock) Dispatcher.InvokeAsync(() => { if (!_dragging) FitDock(); }, DispatcherPriority.Loaded);
+        };
         Loaded += (_, _) => _glass.Wake();
         MouseEnter += (_, _) => _glass.Wake();
         IsVisibleChanged += (_, _) => _glass.Wake();

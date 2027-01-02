@@ -8,6 +8,36 @@ internal static class Startup
     private const string Name = "Lyra";
     private static string Command => $"\"{Environment.ProcessPath}\"";
 
+    // ZIP upgrades live side by side. Only migrate a plain command for a
+    // recognized earlier Lyra release. Never create a new login item here.
+    public static void MigrateOlderRelease()
+    {
+#if !DEBUG
+        try
+        {
+            var current = Environment.ProcessPath;
+            if (!string.Equals(System.IO.Path.GetFileName(current), "Lyra.exe", StringComparison.OrdinalIgnoreCase)) return;
+            using var key = Registry.CurrentUser.OpenSubKey(Path, writable: true);
+            if (key?.GetValue(Name) is not string command || command.Equals(Command, StringComparison.OrdinalIgnoreCase)) return;
+            string previous = command.Trim().Trim('"');
+            if (!System.IO.Path.IsPathFullyQualified(previous) || previous.StartsWith(@"\\") ||
+                !string.Equals(System.IO.Path.GetFileName(previous), "Lyra.exe", StringComparison.OrdinalIgnoreCase) ||
+                !File.Exists(previous)) return;
+            var old = System.Diagnostics.FileVersionInfo.GetVersionInfo(previous);
+            if (old.ProductName != "Lyra" || old.OriginalFilename != "Lyra.dll" ||
+                !Version.TryParse(old.FileVersion, out var installed) ||
+                !Version.TryParse(System.Diagnostics.FileVersionInfo.GetVersionInfo(current!).FileVersion, out var running) ||
+                installed >= running) return;
+            if (key.GetValue(Name) as string == command) key.SetValue(Name, Command);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException
+            or System.ComponentModel.Win32Exception or ArgumentException)
+        {
+            App.Notify("无法更新旧版 Lyra 的启动路径，请在设置中重新打开开机自启。");
+        }
+#endif
+    }
+
     public static bool Enabled
     {
         get

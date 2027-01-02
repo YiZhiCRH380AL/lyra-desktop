@@ -9,7 +9,7 @@ internal sealed class Library : Grid
         ItemWidth = CellWidth, ItemHeight = CellHeight, HorizontalAlignment = HorizontalAlignment.Center
     };
     private readonly TextBlock _hint = Design.Label("拖入应用", 13);
-    private readonly ScrollViewer _scroll;
+    private readonly FolderScroll _scroll;
     private GlassWindow? _flyout;
     private AppGroup? _active;
     private Action? _release;
@@ -20,7 +20,7 @@ internal sealed class Library : Grid
         Width = PanelWidth;
         Height = PanelHeight;
         Background = Brushes.Transparent;
-        _scroll = ListView(_tiles, CellHeight);
+        _scroll = new FolderScroll(_tiles, CellHeight);
         _scroll.ScrollChanged += (_, e) => { if (e.VerticalChange != 0) CloseFolder(); };
         GlassInk.Attach(_hint);
         Children.Add(_scroll);
@@ -40,6 +40,7 @@ internal sealed class Library : Grid
             var group = new AppGroup { Name = name, Items = [.. files] };
             Groups.Add(group);
             Redraw(save: true, arrival: group);
+            _scroll.Stop();
             _scroll.ScrollToBottom();
         };
         PreviewMouseLeftButtonDown += (_, e) =>
@@ -58,23 +59,6 @@ internal sealed class Library : Grid
             source = VisualTreeHelper.GetParent(source);
         }
         return false;
-    }
-
-    private static ScrollViewer ListView(FrameworkElement tiles, double rowHeight)
-    {
-        var scroll = new ScrollViewer
-        {
-            Content = tiles, MaxHeight = rowHeight * 3, VerticalAlignment = VerticalAlignment.Center,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            PanningMode = PanningMode.VerticalOnly, Focusable = false
-        };
-        scroll.PreviewMouseWheel += (_, e) =>
-        {
-            scroll.ScrollToVerticalOffset(scroll.VerticalOffset - Math.Sign(e.Delta) * rowHeight);
-            e.Handled = true;
-        };
-        return scroll;
     }
 
     private static void HandleDrag(object sender, DragEventArgs e)
@@ -156,11 +140,12 @@ internal sealed class Library : Grid
             }
         };
         body.Children.Add(editor);
-        var apps = new AppRows(group, item => CreateApp(group, item));
-        var scroller = apps.Scroller;
-        scroller.Margin = new(0, 0, 0, 15);
-        SetRow(scroller, 1);
-        body.Children.Add(scroller);
+        var apps = new AppRows(group, item => CreateApp(group, item), () => Redraw(true))
+        {
+            Margin = new(0, 0, 0, 15)
+        };
+        SetRow(apps, 1);
+        body.Children.Add(apps);
         _active = group;
         _apps = apps;
         int height = 76 + apps.VisibleHeight;
@@ -169,11 +154,13 @@ internal sealed class Library : Grid
         flyout.KeyDown += (_, e) => { if (e.Key == Key.Escape) CloseFolder(); };
         flyout.Deactivated += (_, _) =>
         {
+            apps.Cancel();
             if (_flyout == flyout && !IsMouseOver) CloseFolder();
         };
         void Release()
         {
             if (_flyout != flyout) return;
+            apps.Cancel();
             SaveName(group, editor);
             _active = null;
             _flyout = null;
@@ -210,71 +197,6 @@ internal sealed class Library : Grid
         };
         tile.ContextMenu = new ContextMenu { Items = { remove } };
         return tile;
-    }
-
-    // Keep a full scroll extent, but allocate controls and request Shell
-    // icons only for rows intersecting the viewport (including partial rows).
-    private sealed class AppRows
-    {
-        public const int Cell = 92;
-        private const int Columns = 3;
-        private readonly Canvas _canvas = new() { HorizontalAlignment = HorizontalAlignment.Center };
-        private readonly AppGroup _group;
-        private readonly Func<string, Tile> _create;
-        private int RowCount => Math.Max(1, (_group.Items.Count + Columns - 1) / Columns);
-        public ScrollViewer Scroller { get; }
-        public int VisibleHeight { get; }
-
-        public AppRows(AppGroup group, Func<string, Tile> create)
-        {
-            _group = group;
-            _create = create;
-            VisibleHeight = Math.Min(3, RowCount) * Cell;
-            Scroller = ListView(_canvas, Cell);
-            Scroller.ScrollChanged += (_, e) =>
-            {
-                if (e.OriginalSource == Scroller) UpdateRows();
-            };
-            Reload();
-        }
-
-        public void Reload()
-        {
-            _canvas.Children.Clear();
-            _canvas.Width = Math.Clamp(_group.Items.Count, 1, Columns) * Cell;
-            _canvas.Height = RowCount * Cell;
-            UpdateRows();
-        }
-
-        private void UpdateRows()
-        {
-            double offset = Math.Clamp(Scroller.VerticalOffset, 0, Math.Max(0, _canvas.Height - VisibleHeight));
-            int first = (int)(offset / Cell);
-            int end = Math.Min(RowCount, (int)Math.Ceiling((offset + VisibleHeight) / Cell));
-            var rows = _canvas.Children;
-            for (int i = rows.Count - 1; i >= 0; i--)
-            {
-                double top = Canvas.GetTop(rows[i]);
-                if (top < first * Cell || top >= end * Cell) rows.RemoveAt(i);
-            }
-            for (int index = first; index < end; index++)
-            {
-                int slot = index - first;
-                if (slot < rows.Count && Canvas.GetTop(rows[slot]) == index * Cell) continue;
-                var row = new StackPanel { Orientation = Orientation.Horizontal };
-                Canvas.SetTop(row, index * Cell);
-                int limit = Math.Min(_group.Items.Count, (index + 1) * Columns);
-                for (int i = index * Columns; i < limit; i++)
-                    row.Children.Add(_create(_group.Items[i]));
-                rows.Insert(slot, row);
-            }
-        }
-
-        public void Reveal()
-        {
-            for (int i = 0; i < _canvas.Children.Count; i++)
-                Motion.Rise((FrameworkElement)_canvas.Children[i], 14, 55 + i * 38);
-        }
     }
 
     private void SaveName(AppGroup group, TextBox box)

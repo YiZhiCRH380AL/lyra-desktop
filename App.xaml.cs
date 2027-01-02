@@ -72,6 +72,7 @@ public partial class App : Application
         _memoOrigin = new PixelPoint(area.Left + Px(48), area.Top + Px(70));
         if (State.ShowMemo) _memo.ShowWidget(_memoOrigin, delay: 210);
         _tray = new(OpenSettings, ToggleMemo, Quit);
+        Lyra.Startup.MigrateOlderRelease();
         _beat = new(strength => Dispatcher.InvokeAsync(() =>
         {
             if (!_quitting && _track.Playing && State.Rhythm) turntable.SetRhythm(strength);
